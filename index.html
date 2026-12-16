@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slides → Anki Picker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f6f5f1;--fg:#1c1c1a;--mut:#6b6b64;--sf:#fff;--bd:#d9d8d0;--ac:#2f6fed;--acb:#e6eeff}
+@media (prefers-color-scheme:dark){:root{--bg:#151517;--fg:#ececea;--mut:#9a9a94;--sf:#1f1f22;--bd:#37373b;--ac:#6b9bff;--acb:#1f2c47}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--sf);border-bottom:1px solid var(--bd);padding:8px 16px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+main{max-width:1200px;margin:0 auto;padding:16px}
+button,.btn{font:inherit;border:1px solid var(--bd);background:var(--sf);color:var(--fg);border-radius:8px;padding:5px 11px;cursor:pointer;display:inline-block}
+.p{background:var(--ac)!important;border-color:var(--ac)!important;color:#fff!important}
+button:disabled{opacity:.45;cursor:default}
+.tab.on{background:var(--acb);border-color:var(--ac)}
+.mut{color:var(--mut);font-size:13px}
+input[type=text],input[type=number],textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:5px 8px}
+details{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+summary{font-weight:600;cursor:pointer}
+.bar{display:flex;gap:8px;margin-bottom:12px}
+.fl{padding:3px 0}
+.bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--bd)}
+.bt b{min-width:170px}
+.bt textarea{flex:1;min-width:160px;height:32px;font-size:12px;resize:none}
+.st{color:var(--ac);font-size:13px;min-width:90px}
+#rbar{position:sticky;top:0;z-index:5;background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px}
+#rbar b{margin-right:auto}
+h3{margin:18px 0 0;font-size:15px}
+.row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;padding:12px 0;border-top:1px solid var(--bd);align-items:start}
+.sl{position:relative}
+.sl canvas{width:100%;height:auto;aspect-ratio:16/9;background:var(--sf);border:1px solid var(--bd);border-radius:6px;display:block}
+.pn{position:absolute;left:6px;top:6px;background:#000a;color:#fff;font-size:12px;padding:1px 7px;border-radius:10px}
+.cs{display:grid;gap:8px;position:sticky;top:60px}
+.card{display:flex;gap:10px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px}
+.card.on{border-color:var(--ac);background:var(--acb)}
+.card input{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--ac)}
+.tx{flex:1;min-width:0}
+.f{font-weight:600}.b{margin-top:3px}
+.f,.b{outline:none;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.f:focus,.b:focus{box-shadow:0 0 0 2px var(--ac)}
+.t{margin-top:4px;font-size:12px;color:var(--mut)}
+@media (max-width:760px){.row{grid-template-columns:1fr}.cs{position:static}}
+</style>
+</head>
+<body>
+<header><span id="tabs"></span><button id="addsub">+ Subject</button></header>
+<main>
+  <div id="top"></div>
+  <div id="rbar">
+    <b>3 · Pick cards</b><span id="cnt" class="mut"></span>
+    <label class="mut"><input type="checkbox" id="only" checked> only slides with cards</label>
+    <button id="all">Select all</button><button id="none">Clear</button>
+    <button id="dl" class="p">Download .txt</button>
+  </div>
+  <div id="rev"></div>
+  <p class="mut">Everything stays in your browser (nothing is uploaded anywhere).</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+const PROMPT=String.raw`You are turning part of a lecture slide deck (attached PDF) into Anki flashcards. The student will pick the best cards afterwards, so generate slightly MORE cards than strictly needed, but never fragment one idea into shards.
+
+OUTPUT FORMAT
+Return ONLY plain text, one card per line, nothing else (no intro, no code block, no numbering):
+slide ||| front ||| back ||| tag
+Example: 12 ||| Opportunity cost? ||| Value of the next-best alternative given up ||| econ::basics
+- slide = page number inside the attached PDF (1 = first page).
+- Fields are separated by ||| (never use ||| inside a field). Quotes and backslashes can be written normally, no escaping needed.
+- Every card on ONE line. For a line break inside a field write <br>.
+- Math: \( ... \) inline, never $...$.
+- Sorted by slide number.
+
+LANGUAGE
+Write fronts, backs and tags in the same language as the slides, using the terminology students of that subject use. These instructions being in English is irrelevant.
+
+CARD STYLE (important)
+- Front: minimal. A short keyword or a question of at most ~8 words, e.g. "Opportunity cost?", "Why does X reduce Y?", "Formula: NPV", "Compare: monopoly vs. oligopoly". No long sentences, no context paragraphs. It must still be self-contained (name the subject, never "it" or "the slide").
+- Back: minimal. One short sentence, a compact formula, or at most 3-4 short items separated by "; " or " / ". No padding, no full paragraphs.
+- Prefer why / how / compare / cause-effect over bare definitions. Definitions only where the exact term is the test point.
+
+WHAT COUNTS AS ONE CARD
+- One card per testable relationship, not per fact: a formula with all its symbols = one card; a process with all its steps = one card; a comparison = one card (never one per side); a cause and its effect = one card.
+- Independent formulas or concepts that share no relationship get separate cards.
+- Never split a list of steps or variables across cards just because it is long.
+
+COVERAGE AND QUANTITY
+- Skip title, agenda, section dividers, logistics, "Questions?", acknowledgments, citation-only slides and pure restatements.
+- Aim for about 1.3-1.8 cards per content slide (more than a lean deck, so the student can discard). Dense slides may get 2-4 cards; transitional slides 0-1.
+- Cover every concept that matters for understanding or exams. A second, differently angled card for an important concept is fine (e.g. definition + why/how).
+- Skip one-off illustrative examples unless they teach an edge case or exception. Skip raw data tables unless the slide states a takeaway; then card the takeaway.
+
+STRICT RULES
+- Only use facts stated or shown on the slides. No outside knowledge, no "helpful" additions.
+- If a slide is illegible or ambiguous, skip it rather than guess.
+- Describe diagrams by the relationship they show, in text.
+- Tags: hierarchical with "::", reuse the same tag stems across cards (e.g. finance::npv), 2-3 levels max, no spaces.`;
+
+const $=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
+const h=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S;try{S=JSON.parse(localStorage.ankipick)}catch(e){}
+if(!S||!S.subs||!S.subs.length)S={subs:[{id:uid(),name:'Subject 1',files:[],size:25,cards:[]}]};
+if(!S.cur||!S.subs.some(s=>s.id===S.cur))S.cur=S.subs[0].id;
+const save=()=>{try{localStorage.ankipick=JSON.stringify(S)}catch(e){}};
+const sub=()=>S.subs.find(s=>s.id===S.cur);
+
+// PDF bytes live in IndexedDB so they survive reloads
+const idb=new Promise(r=>{try{const q=indexedDB.open('ankipick',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+const tx=async(m,f)=>{const d=await idb;if(!d)return;return new Promise(r=>{const q=f(d.transaction('f',m).objectStore('f'));q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
+const put=(k,v)=>tx('readwrite',s=>s.put(v,k)),get=k=>tx('readonly',s=>s.get(k)),del=k=>tx('readwrite',s=>s.delete(k));
+
+const WURL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const wk=fetch(WURL).then(r=>r.text()).then(t=>{pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([t],{type:'text/javascript'}))}).catch(()=>{pdfjsLib.GlobalWorkerOptions.workerSrc=WURL});
+const openPdf=async b=>{await wk;return pdfjsLib.getDocument({data:new Uint8Array(b.slice(0))}).promise};
+const docs={};
+const getDoc=id=>docs[id]||(docs[id]=get(id).then(b=>b?openPdf(b):null));
+
+const io=new IntersectionObserver(es=>es.forEach(async e=>{
+  if(!e.isIntersecting)return;io.unobserve(e.target);
+  try{
+    const d=await getDoc(e.target.dataset.f);if(!d)return;
+    const cv=e.target.querySelector('canvas'),pg=await d.getPage(+e.target.dataset.p);
+    const v0=pg.getViewport({scale:1}),dpr=Math.min(devicePixelRatio||1,2),v=pg.getViewport({scale:(cv.clientWidth||600)/v0.width*dpr});
+    cv.width=v.width;cv.height=v.height;cv.style.aspectRatio=v.width+'/'+v.height;
+    await pg.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;
+  }catch(x){}
+}),{rootMargin:'700px'});
+
+function batches(s){const o=[];s.files.forEach(f=>{for(let a=1;a<=f.pages;a+=s.size)o.push({f,from:a,to:Math.min(f.pages,a+s.size-1),k:f.id+':'+a})});return o}
+const cnt=(s,k)=>{const n=s.cards.filter(c=>c.k===k).length;return n?'✓ '+n+' cards':''};
+
+function render(){
+  $('#tabs').innerHTML=S.subs.map(s=>`<button class="tab${s.id===S.cur?' on':''}" data-t="${s.id}">${h(s.name)}</button>`).join('');
+  const s=sub(),bs=batches(s);
+  $('#top').innerHTML=`
+  <div class="bar"><input type="text" id="nm" value="${h(s.name)}"><button id="delsub">Delete subject</button></div>
+  <details open><summary>1 · Upload slides</summary>
+    <p><label class="btn p" for="up">Add PDF(s)</label><input id="up" type="file" accept="application/pdf" multiple hidden> <span id="ups" class="mut"></span></p>
+    ${s.files.map(f=>`<div class="fl">${h(f.name)} <span class="mut">· ${f.pages} slides</span> <button data-rm="${f.id}">✕</button></div>`).join('')}
+    <p class="mut">Slides per batch <input type="number" id="sz" min="5" max="80" value="${s.size}" style="width:70px"> (20–30 works well)</p>
+  </details>
+  <details open><summary>2 · Batches</summary>
+    <p class="mut">For each batch: copy the prompt, download the PDF, give both to your chatbot, then paste its answer into the box.</p>
+    ${bs.map((b,i)=>`<div class="bt" data-i="${i}"><b>${h(b.f.name)} · ${b.from}–${b.to}</b><button data-a="cp">Copy prompt</button><button data-a="pdf">Download PDF</button><textarea placeholder="Paste answer here"></textarea><span class="st">${cnt(s,b.k)}</span></div>`).join('')||'<p class="mut">Add a PDF first.</p>'}
+  </details>`;
+  review();
+}
+
+function cardEl(c){
+  const d=document.createElement('div');d.className='card'+(c.on?' on':'');
+  d.innerHTML='<input type="checkbox"><div class="tx"><div class="f" contenteditable="true"></div><div class="b" contenteditable="true"></div><div class="t"></div></div>';
+  const k=d.querySelector('input'),f=d.querySelector('.f'),b=d.querySelector('.b');
+  f.textContent=c.front;b.textContent=c.back;d.querySelector('.t').textContent=c.tag;k.checked=c.on;
+  k.onchange=()=>{c.on=k.checked;d.classList.toggle('on',c.on);save();upd()};
+  f.oninput=()=>{c.front=f.innerText;save()};b.oninput=()=>{c.back=b.innerText;save()};
+  return d;
+}
+function review(){
+  const s=sub(),box=$('#rev'),only=$('#only').checked,m={};box.innerHTML='';
+  s.cards.forEach(c=>(m[c.fid+':'+c.page]=m[c.fid+':'+c.page]||[]).push(c));
+  if(!s.cards.length)box.innerHTML='<p class="mut">Paste your chatbot’s answers above. The cards then appear here, next to their slides.</p>';
+  else s.files.forEach(f=>{
+    const hd=document.createElement('h3');hd.textContent=f.name;box.append(hd);
+    for(let p=1;p<=f.pages;p++){
+      const cs=m[f.id+':'+p]||[];if(only&&!cs.length)continue;
+      const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
+      r.innerHTML='<div class="sl"><canvas></canvas><span class="pn">'+p+'</span></div><div class="cs"></div>';
+      const col=r.querySelector('.cs');cs.forEach(c=>col.append(cardEl(c)));
+      if(!cs.length)col.innerHTML='<span class="mut"><i>No cards for this slide</i></span>';
+      box.append(r);io.observe(r);
+    }
+  });
+  upd();
+}
+function upd(){const s=sub(),n=s.cards.filter(c=>c.on).length;$('#cnt').textContent=n+' of '+s.cards.length+' selected';$('#dl').disabled=!n;$('#all').disabled=$('#none').disabled=!s.cards.length}
+
+function parse(t,b){
+  const o=[];let bad=0,max=b.to-b.from+1;
+  t.replace(/```\w*/g,'').split('\n').forEach(l=>{
+    l=l.trim();if(!l)return;
+    const p=l.split('|||').map(x=>x.trim()),n=parseInt(p[0]);
+    if(p.length<3||!(n>=1&&n<=max)||!p[1]||!p[2]){bad++;return}
+    o.push({id:uid(),k:b.k,fid:b.f.id,page:b.from+n-1,front:p[1],back:p[2],tag:p[3]||'',on:false});
+  });
+  return{o,bad};
+}
+async function copy(t,btn){
+  let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
+  if(!ok){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove()}
+  const o=btn.textContent;btn.textContent=ok?'Copied ✓':'Copy failed';setTimeout(()=>btn.textContent=o,1500);
+}
+function save2(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+async function pdfPart(b,btn){
+  const o=btn.textContent;btn.textContent='Working…';
+  try{
+    const {PDFDocument}=PDFLib,src=await PDFDocument.load(await get(b.f.id)),out=await PDFDocument.create();
+    const pgs=await out.copyPages(src,Array.from({length:b.to-b.from+1},(_,i)=>b.from-1+i));
+    pgs.forEach(p=>out.addPage(p));
+    save2(new Blob([await out.save()],{type:'application/pdf'}),`${b.f.name}_${b.from}-${b.to}.pdf`);
+    btn.textContent=o;
+  }catch(e){btn.textContent='Failed (re-add PDF?)';setTimeout(()=>btn.textContent=o,2500)}
+}
+
+const top=$('#top');
+top.addEventListener('click',async e=>{
+  const t=e.target,s=sub();
+  if(t.dataset.rm){const f=s.files.find(x=>x.id===t.dataset.rm);if(!f||!confirm('Remove "'+f.name+'" and its cards?'))return;
+    s.files=s.files.filter(x=>x!==f);s.cards=s.cards.filter(c=>c.fid!==f.id);delete docs[f.id];del(f.id);save();render()}
+  else if(t.id==='delsub'){if(!confirm('Delete subject "'+s.name+'" with all its cards?'))return;
+    s.files.forEach(f=>del(f.id));S.subs=S.subs.filter(x=>x!==s);
+    if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',files:[],size:25,cards:[]});
+    S.cur=S.subs[0].id;save();render()}
+  else if(t.dataset.a){const b=batches(s)[+t.closest('.bt').dataset.i];
+    if(t.dataset.a==='cp')copy(PROMPT,t);else pdfPart(b,t)}
+});
+top.addEventListener('change',async e=>{
+  const t=e.target,s=sub();
+  if(t.id==='nm'){s.name=t.value.trim()||'Subject';save();render()}
+  else if(t.id==='sz'){s.size=Math.max(5,Math.min(80,parseInt(t.value)||25));save();render()}
+  else if(t.id==='up'){
+    $('#ups').textContent='Loading…';
+    try{for(const f of t.files){
+      const b=await f.arrayBuffer(),id=uid(),d=await openPdf(b);
+      await put(id,b);s.files.push({id,name:f.name.replace(/\.pdf$/i,''),pages:d.numPages});
+    }}catch(x){$('#ups').textContent='Could not read a PDF.';return}
+    save();render();
+  }
+});
+top.addEventListener('input',e=>{
+  const t=e.target;if(t.tagName!=='TEXTAREA'||!t.value.includes('|||'))return;
+  const s=sub(),b=batches(s)[+t.closest('.bt').dataset.i],{o,bad}=parse(t.value,b);
+  if(!o.length){t.nextElementSibling.textContent='No valid lines found';return}
+  s.cards=s.cards.filter(c=>c.k!==b.k).concat(o);save();
+  t.value='';t.nextElementSibling.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' lines skipped)':'');
+  review();
+});
+$('#tabs').onclick=e=>{const id=e.target.dataset.t;if(id){S.cur=id;save();render()}};
+$('#addsub').onclick=()=>{const s={id:uid(),name:'Subject '+(S.subs.length+1),files:[],size:25,cards:[]};S.subs.push(s);S.cur=s.id;save();render();$('#nm').select()};
+$('#only').onchange=review;
+const setAll=v=>{sub().cards.forEach(c=>c.on=v);save();review()};
+$('#all').onclick=()=>setAll(true);$('#none').onclick=()=>setAll(false);
+
+const esc=s=>s.trim().replace(/\|/g,'&#124;').replace(/<(?!br\s*\/?>)/gi,'&lt;').replace(/\r?\n/g,'<br>');
+$('#dl').onclick=()=>{
+  const s=sub(),fi={};s.files.forEach((f,i)=>fi[f.id]=i);
+  const sel=s.cards.filter(c=>c.on).sort((a,b)=>fi[a.fid]-fi[b.fid]||a.page-b.page);
+  if(!sel.length)return;
+  const txt='#separator:Pipe\n#html:true\n#notetype:Basic\n#deck:'+s.name.replace(/\|/g,'')+'\n#tags column:3\n'+
+    sel.map(c=>esc(c.front)+'|'+esc(c.back)+'|'+c.tag.trim().replace(/\s+/g,'-').replace(/\|/g,'')).join('\n')+'\n';
+  save2(new Blob([txt],{type:'text/plain'}),s.name.replace(/[^\w\-]+/g,'_')+'-anki.txt');
+};
+render();
+</script>
+</body>
+</html>
