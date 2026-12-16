@@ -63,12 +63,13 @@ h3{margin:18px 0 0;font-size:15px}
 const PROMPT=String.raw`You are turning part of a university lecture slide deck (the attached PDF) into Anki flashcards. The student will pick the best cards afterwards, so generate slightly MORE cards than a lean deck would contain, but never fragment one idea into shards.
 
 OUTPUT FORMAT
-Return ONLY plain text, one card per line, nothing else (no intro, no code block, no numbering, no closing remark):
-slide ||| front ||| back ||| tag
-- slide = page number inside the attached PDF (first page = 1). Ignore slide numbers printed on the slides.
-- Fields are separated by ||| (never use ||| inside a field). Quotes and backslashes can be written normally, no escaping needed.
-- Every card on ONE physical line. For a line break inside a field write <br>. No other HTML.
-- Math in MathJax style: \( ... \) inline, \[ ... \] for display. Never use $...$ or $$...$$, never <anki-mathjax> tags.
+Return ONLY one valid JSON array, nothing else (no intro, no closing remark, no markdown code fence). Each card is one object with exactly these keys in this order:
+[{"slide": 12, "front": "...", "back": "...", "tag": "..."}, {"slide": 13, "front": "...", "back": "...", "tag": "..."}]
+- slide = page number inside the attached PDF as an integer (first page = 1). Ignore slide numbers printed on the slides.
+- Put each card object on its own line.
+- JSON escaping: write every double quote inside a string as \" and every backslash as \\ (so LaTeX \( becomes \\( ). Avoid quotation marks inside cards where possible.
+- For a line break inside a string write <br>, never a real line break. No other HTML.
+- Math in MathJax style: \\( ... \\) inline, \\[ ... \\] for display (backslashes doubled because of JSON). Never use $...$ or $$...$$, never <anki-mathjax> tags.
 - Sorted by slide number.
 
 LANGUAGE
@@ -84,7 +85,7 @@ The main way this task goes wrong is turning every bullet into its own disconnec
 WORKFLOW (do this silently, output only the cards)
 1. Read the WHOLE PDF first. Classify each page as content or non-content (by function, not layout) and map how the concepts relate: sub-parts, contrasts, cause-effect chains, sequences, formulas that depend on definitions. Note whether the material is STEM or business/economics.
 2. Draft cards using the quality rules and card types below.
-3. Run the self-check below, fix problems, then output only the final lines.
+3. Run the self-check below, fix problems, then output only the final JSON array.
 
 QUANTITY
 About 1.3-1.8 cards per content slide (slightly generous so the student can discard). Dense slides (diagram with interacting parts, real comparison table) may get 2-4 cards; simple or transitional slides 0-1 (fold their point into the card of the concept they belong to). A second, differently angled card for an important concept is fine (e.g. definition + why/how). If your count is far above this range you have fragmented something: merge.
@@ -96,13 +97,13 @@ CARD STYLE (important)
 - No trivial recall: no yes/no questions, no question that can be guessed from its wording. If two cards could swap answers without either looking wrong, sharpen the fronts.
 - Diagrams: do not describe the image; state the relationship or process it shows, as text.
 
-CARD TYPES (format examples only, never output these lines)
-Definition: 7 ||| Opportunity cost? ||| Value of the next-best alternative given up ||| econ::basics
-Mechanism/process (all steps on ONE card): 12 ||| Glycolysis: phases + net yield? ||| 1) Investment: glucose splits into 2 x 3C, costs 2 ATP<br>2) Payoff: oxidation gives ATP + NADH<br>Net: 2 ATP, 2 NADH ||| bio::glycolysis
-Cause-effect (test link and mechanism): 15 ||| Why does a higher reserve ratio shrink the money supply? ||| Banks lend less, so the money multiplier falls ||| econ::money
-Comparison (one card, never one per side): 20 ||| Compare: fixed vs. variable costs ||| Fixed: constant in output; variable: rise with output ||| econ::costs
-Application/calculation (reuse the slide's numbers, never invent numbers): 23 ||| NPV: -10000, then +6000 for 2 years, 10%? ||| 6000/1.1 + 6000/1.21 - 10000 = approx. 454 > 0, so accept ||| finance::npv
-Formula (whole formula + symbols on one card): 25 ||| Formula: compound interest ||| \(A = P(1 + r/n)^{nt}\); P principal, r rate, n periods/year, t years ||| finance::formulas
+CARD TYPES (format examples only, never output these cards)
+Definition: {"slide": 7, "front": "Opportunity cost?", "back": "Value of the next-best alternative given up", "tag": "econ::basics"}
+Mechanism/process (all steps on ONE card): {"slide": 12, "front": "Glycolysis: phases + net yield?", "back": "1) Investment: glucose splits into 2 x 3C, costs 2 ATP<br>2) Payoff: oxidation gives ATP + NADH<br>Net: 2 ATP, 2 NADH", "tag": "bio::glycolysis"}
+Cause-effect (test link and mechanism): {"slide": 15, "front": "Why does a higher reserve ratio shrink the money supply?", "back": "Banks lend less, so the money multiplier falls", "tag": "econ::money"}
+Comparison (one card, never one per side): {"slide": 20, "front": "Compare: fixed vs. variable costs", "back": "Fixed: constant in output; variable: rise with output", "tag": "econ::costs"}
+Application/calculation (reuse the slide's numbers, never invent numbers): {"slide": 23, "front": "NPV: -10000, then +6000 for 2 years, 10%?", "back": "6000/1.1 + 6000/1.21 - 10000 = approx. 454 > 0, so accept", "tag": "finance::npv"}
+Formula (whole formula + symbols on one card): {"slide": 25, "front": "Formula: compound interest", "back": "\\(A = P(1 + r/n)^{nt}\\); P principal, r rate, n periods/year, t years", "tag": "finance::formulas"}
 STEM decks lean on formula, mechanism, application and cause-effect cards; business/economics decks on comparison, cause-effect, framework definitions and applied scenarios. Both may use every type.
 
 NEVER MAKE A CARD FROM
@@ -114,8 +115,8 @@ STRICT RULES
 - Tags: hierarchical with "::", same language as the slides, reuse the same stems across cards (e.g. finance::npv), 2-3 levels max, no spaces.
 
 SELF-CHECK BEFORE ANSWERING
-1) Card count within the range above? 2) Pick five cards: is any one just a shard of a bigger idea (e.g. "first step of X")? Merge it. 3) Is every important concept covered? 4) No card from agenda/logistics/filler pages? 5) Every front self-contained and short? 6) Every fact traceable to the slides? 7) Language and terminology match the slides? 8) Every card on one line, fields separated by |||, math only in \( \) or \[ \], page numbers relative to the attached PDF?
-Then output only the card lines.`;
+1) Card count within the range above? 2) Pick five cards: is any one just a shard of a bigger idea (e.g. "first step of X")? Merge it. 3) Is every important concept covered? 4) No card from agenda/logistics/filler pages? 5) Every front self-contained and short? 6) Every fact traceable to the slides? 7) Language and terminology match the slides? 8) Valid JSON array (quotes as \" and backslashes as \\), math only in \\( \\) or \\[ \\], page numbers relative to the attached PDF?
+Then output only the JSON array.`;
 
 const $=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
 const h=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -124,6 +125,7 @@ if(!S||!S.subs||!S.subs.length)S={subs:[{id:uid(),name:'Subject 1',files:[],size
 if(!S.cur||!S.subs.some(s=>s.id===S.cur))S.cur=S.subs[0].id;
 const save=()=>{try{localStorage.ankipick=JSON.stringify(S)}catch(e){}};
 const sub=()=>S.subs.find(s=>s.id===S.cur);
+if(S.prompt&&S.prompt.includes('|||'))S.prompt='';
 const P=()=>S.prompt||PROMPT;
 
 // PDF bytes live in IndexedDB so they survive reloads
@@ -198,14 +200,11 @@ function review(){
 function upd(){const s=sub(),n=s.cards.filter(c=>c.on).length;$('#cnt').textContent=n+' of '+s.cards.length+' selected';$('#dl').disabled=!n;$('#all').disabled=$('#none').disabled=!s.cards.length}
 
 function parse(t,b){
-  const o=[];let bad=0,max=b.to-b.from+1;
-  t.replace(/```\w*/g,'').split('\n').forEach(l=>{
-    l=l.trim();if(!l)return;
-    const p=l.split('|||').map(x=>x.trim().replace(/\\\"/g,'\"').replace(/<br\s*\/?>/gi,'\n')),n=parseInt(p[0].replace(/\D/g,''));
-    if(p.length<3||!(n>=1&&n<=max)||!p[1]||!p[2]){bad++;return}
-    o.push({id:uid(),k:b.k,fid:b.f.id,page:b.from+n-1,front:p[1],back:p[2],tag:p[3]||'',on:false});
-  });
-  return{o,bad};
+  // tolerant: reads each {"slide","front","back","tag"} object even if quotes/backslashes were not escaped correctly
+  const o=[],max=b.to-b.from+1,un=x=>x.replace(/\\(["\\])/g,'$1').replace(/<br\s*\/?>/gi,'\n').trim();
+  const re=/"slide"\s*:\s*"?(\d+)"?\s*,\s*"front"\s*:\s*"([\s\S]*?)"\s*,\s*"back"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"tag"\s*:\s*"([\s\S]*?)"\s*)?\}/g;
+  let m;while(m=re.exec(t)){const n=+m[1],f=un(m[2]),k=un(m[3]);if(n>=1&&n<=max&&f&&k)o.push({id:uid(),k:b.k,fid:b.f.id,page:b.from+n-1,front:f,back:k,tag:un(m[4]||''),on:false})}
+  return{o,bad:Math.max(0,(t.match(/"front"\s*:/g)||[]).length-o.length)};
 }
 async function copyText(t,btn){
   let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
@@ -254,7 +253,7 @@ setupEl.addEventListener('change',async e=>{
 setupEl.addEventListener('input',e=>{
   const t=e.target;if(t.tagName!=='TEXTAREA'||!t.closest('.bt')||t.value.length<10)return;
   const s=sub(),b=batches(s)[+t.closest('.bt').dataset.i],{o,bad}=parse(t.value,b);
-  if(!o.length){t.nextElementSibling.textContent='No valid lines (need: slide ||| front ||| back ||| tag)';return}
+  if(!o.length){t.nextElementSibling.textContent='No valid cards found (expected a JSON array)';return}
   s.cards=s.cards.filter(c=>c.k!==b.k).concat(o);save();
   t.value='';t.nextElementSibling.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' lines skipped)':'');
   review();
