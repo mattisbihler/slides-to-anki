@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,43 +6,71 @@
 <title>Slides → Anki Picker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#f6f5f1;--fg:#1c1c1a;--mut:#6b6b64;--sf:#fff;--bd:#d9d8d0;--ac:#2f6fed;--acb:#e6eeff}
-@media (prefers-color-scheme:dark){:root{--bg:#151517;--fg:#ececea;--mut:#9a9a94;--sf:#1f1f22;--bd:#37373b;--ac:#6b9bff;--acb:#1f2c47}}
+:root{--bg:#f6f5f1;--fg:#1c1c1a;--mut:#6b6b64;--sf:#fff;--bd:#d9d8d0;--ac:#2f6fed;--acb:#e6eeff;--err:#c93b3b}
+@media (prefers-color-scheme:dark){:root{--bg:#151517;--fg:#ececea;--mut:#9a9a94;--sf:#1f1f22;--bd:#37373b;--ac:#6b9bff;--acb:#1f2c47;--err:#f07171}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:var(--sf);border-bottom:1px solid var(--bd);padding:8px 16px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-main{max-width:1200px;margin:0 auto;padding:16px}
-button,.btn{font:inherit;border:1px solid var(--bd);background:var(--sf);color:var(--fg);border-radius:8px;padding:5px 11px;cursor:pointer;display:inline-block}
+main{max-width:1240px;margin:0 auto;padding:16px}
+button,.btn{font:inherit;border:1px solid var(--bd);background:var(--sf);color:var(--fg);border-radius:8px;padding:5px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+button:hover,.btn:hover{border-color:var(--ac)}
 .p{background:var(--ac)!important;border-color:var(--ac)!important;color:#fff!important}
 button:disabled{opacity:.45;cursor:default}
-.tab.on{background:var(--acb);border-color:var(--ac)}
+.tab.on{background:var(--acb);border-color:var(--ac);font-weight:600}
 .mut{color:var(--mut);font-size:13px}
 input[type=text],input[type=number],textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:5px 8px}
 details{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin-bottom:12px}
 summary{font-weight:600;cursor:pointer}
-.bar{display:flex;gap:8px;margin-bottom:12px}
+.bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
 .fl{padding:3px 0}
 .bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--bd)}
 .bt b{min-width:170px}
 .bt textarea{flex:1;min-width:160px;height:32px;font-size:12px;resize:none}
 .st{color:var(--ac);font-size:13px;min-width:90px}
-#rbar{position:sticky;top:0;z-index:5;background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px}
+#rbar{position:sticky;top:0;z-index:10;background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;box-shadow:0 2px 8px #0001}
 #rbar b{margin-right:auto}
-h3{margin:18px 0 0;font-size:15px}
-.row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;padding:12px 0;border-top:1px solid var(--bd);align-items:start}
-.sl{position:relative}
-.sl canvas{width:100%;height:auto;aspect-ratio:16/9;background:var(--sf);border:1px solid var(--bd);border-radius:6px;display:block}
-.pn{position:absolute;left:6px;top:6px;background:#000a;color:#fff;font-size:12px;padding:1px 7px;border-radius:10px}
-.cs{display:grid;gap:8px;position:sticky;top:60px}
-.card{display:flex;gap:10px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px}
+h3{margin:20px 0 6px;font-size:16px}
+.row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2.3fr);gap:16px;padding:14px 0;border-top:1px solid var(--bd);align-items:start}
+.sl{position:relative;user-select:none}
+.sl canvas{width:100%;height:auto;aspect-ratio:16/9;background:var(--sf);border:1px solid var(--bd);border-radius:8px;display:block}
+.pn{position:absolute;left:8px;top:8px;background:#000b;color:#fff;font-size:12px;padding:2px 8px;border-radius:10px;pointer-events:none}
+.sl-tools{position:absolute;right:8px;top:8px;display:flex;gap:5px;opacity:.9}
+.sl-tools button{font-size:12px;padding:3px 8px;background:var(--sf);box-shadow:0 1px 4px #0003}
+.crop-box{position:absolute;border:2px dashed var(--ac);background:#2f6fed28;pointer-events:none;display:none}
+.sl.cropping{cursor:crosshair}
+.sl.cropping canvas{outline:2px solid var(--ac)}
+.cs{display:grid;gap:10px;position:sticky;top:58px}
+.card{display:flex;gap:10px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px;transition:border-color .15s,background .15s}
 .card.on{border-color:var(--ac);background:var(--acb)}
-.card input{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--ac)}
+.card.drag{outline:2px dashed var(--ac);background:var(--acb)}
+.card input[type=checkbox]{width:18px;height:18px;margin-top:3px;flex:none;accent-color:var(--ac);cursor:pointer}
 .tx{flex:1;min-width:0}
-.f{font-weight:600}.b{margin-top:3px}
-.f,.b{outline:none;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere}
-.f:focus,.b:focus{box-shadow:0 0 0 2px var(--ac)}
-.t{margin-top:4px;font-size:12px;color:var(--mut)}
-@media (max-width:760px){.row{grid-template-columns:1fr}.cs{position:static}}
+.ctop{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--bg);border:1px solid var(--bd);color:var(--mut)}
+.badge.multi{background:var(--acb);border-color:var(--ac);color:var(--ac)}
+.ctools{margin-left:auto;display:flex;gap:3px;align-items:center}
+.ctools button,.ctools label{font-size:11px;padding:2px 6px;border-radius:6px;line-height:1.2}
+.f{font-weight:600;padding:3px 5px}
+.b{margin-top:4px;padding:3px 5px;border-top:1px dashed var(--bd);padding-top:6px}
+.f,.b{outline:none;border-radius:5px;overflow-wrap:anywhere;min-height:22px}
+.f:focus,.b:focus{box-shadow:0 0 0 2px var(--ac);background:var(--sf)}
+.f ul,.b ul,.f ol,.b ol{margin:4px 0;padding-left:20px}
+.ms-strip{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid var(--bd)}
+.ms-thumb{position:relative;border:1px solid var(--bd);border-radius:6px;overflow:hidden;cursor:pointer;width:96px;aspect-ratio:16/9;background:var(--bg)}
+.ms-thumb:hover{border-color:var(--ac);transform:translateY(-1px)}
+.ms-thumb canvas{width:100%;height:100%;display:block}
+.ms-thumb span{position:absolute;left:4px;bottom:3px;background:#000b;color:#fff;font-size:10px;padding:0 5px;border-radius:6px}
+.imgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.img-item{position:relative;border:1px solid var(--bd);border-radius:8px;padding:4px;background:var(--bg);display:flex;flex-direction:column;gap:4px;max-width:160px}
+.img-item img{max-width:150px;max-height:95px;border-radius:5px;object-fit:contain;cursor:zoom-in;display:block}
+.img-bar{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11px}
+.img-bar button{padding:1px 5px;font-size:10px;border-radius:5px}
+.t{margin-top:6px;font-size:12px;color:var(--mut)}
+.modal{position:fixed;inset:0;background:#000b;z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
+.modal.open{display:flex}
+.modal-inner{background:var(--sf);border-radius:12px;padding:12px;max-width:92vw;max-height:92vh;display:flex;flex-direction:column;gap:8px;align-items:center}
+.modal-inner canvas,.modal-inner img{max-width:88vw;max-height:80vh;border-radius:8px;display:block}
+@media (max-width:820px){.row{grid-template-columns:1fr}.cs{position:static}}
 </style>
 </head>
 <body>
@@ -52,70 +81,69 @@ h3{margin:18px 0 0;font-size:15px}
     <b>3 · Pick cards</b><span id="cnt" class="mut"></span>
     <label class="mut"><input type="checkbox" id="only" checked> only slides with cards</label>
     <button id="all">Select all</button><button id="none">Clear</button>
-    <button id="dl" class="p">Download .txt</button>
+    <button id="dlapkg" class="p" title="1-click Anki import including formatting and screenshots">Download .apkg</button>
+    <button id="dltxt" title="Plain text / ZIP export">Download .txt</button>
   </div>
   <div id="rev"></div>
-  <p class="mut">Everything stays in your browser (nothing is uploaded anywhere).</p>
+  <p class="mut">Everything stays in your browser (localStorage + IndexedDB). Tip: Click any card and press <b>Ctrl+V</b> to paste a screenshot directly onto it.</p>
 </main>
+<div id="modal" class="modal"><div class="modal-inner"><div id="modal-body"></div><div style="display:flex;gap:8px;align-items:center"><span id="modal-cap" class="mut"></span><button id="modal-close">Close</button></div></div></div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 <script>
-const PROMPT=String.raw`You are turning part of a university lecture slide deck (the attached PDF) into Anki flashcards. The student will pick the best cards afterwards, so generate slightly MORE cards than a lean deck would contain, but never fragment one idea into shards.
+const PROMPT=String.raw`You are turning part of a university lecture slide deck (the attached PDF) into Anki flashcards. The student will pick the best cards afterwards, so generate slightly MORE cards than a lean deck would contain, while prioritizing conceptual understanding and cross-slide connections over rigid single-slide trivia.
 
 OUTPUT FORMAT
-Return ONLY one valid JSON array, nothing else (no intro, no closing remark, no markdown code fence). Each card is one object with exactly these keys in this order:
-[{"slide": 12, "front": "...", "back": "...", "tag": "..."}, {"slide": 13, "front": "...", "back": "...", "tag": "..."}]
-- slide = page number inside the attached PDF as an integer (first page = 1). Ignore slide numbers printed on the slides.
+Return ONLY one valid JSON array, nothing else (no intro, no closing remark, no markdown code fence). Each card is one object with these exact keys in this order:
+[{"slides": [12], "front": "...", "back": "...", "tag": "..."}, {"slides": [13, 14], "front": "...", "back": "...", "tag": "..."}]
+- slides = array of 1-based page numbers inside the attached PDF (first page = 1). Ignore slide numbers printed on the slides. Use [12] for single-slide concepts and [12, 13] or [12, 14, 15] whenever a concept, comparison, argument, or process spans multiple slides.
 - Put each card object on its own line.
-- JSON escaping: write every double quote inside a string as \" and every backslash as \\ (so LaTeX \( becomes \\( ). Avoid quotation marks inside cards where possible.
-- For a line break inside a string write <br>, never a real line break. No other HTML.
+- JSON escaping: write every double quote inside a string as \" and every backslash as \\ (so LaTeX \( becomes \\( ). Avoid double quotes inside cards where possible.
+- HTML formatting (encouraged!): use <b>...</b> to highlight key terms, core conclusions, and distinctions; use <i>...</i> for subtle emphasis; use <br> for line breaks (never real newlines); use <ul><li>...</li></ul> or • for structured lists. No other HTML tags.
 - Math in MathJax style: \\( ... \\) inline, \\[ ... \\] for display (backslashes doubled because of JSON). Never use $...$ or $$...$$, never <anki-mathjax> tags.
-- Sorted by slide number.
+- Sorted by the first page number in "slides".
 
 LANGUAGE
-Write fronts, backs and tags in the same language as the slides, using the natural terminology students of that subject use. These instructions being in English is irrelevant.
+Write fronts, backs and tags in the same language as the slides, using the natural terminology students of that subject use.
 
-READ THIS FIRST: FRAGMENTATION IS THE ENEMY
-The main way this task goes wrong is turning every bullet into its own disconnected card. A mechanism becomes five meaningless shards, a formula becomes one card per variable, a comparison becomes two separate "what is X" cards and loses the point of the slide.
-- "Cover everything" means conceptual completeness, not textual completeness. Every concept that matters for understanding or exams must be testable somewhere. That does not mean every sentence gets a card.
-- "One idea per card" means one testable relationship, not one fact: a cause and its effect, a formula with all its symbols, a contrast, or the ordered steps of a process are each ONE card. Never split a formula per variable or a process per step just because the list is long.
-- The opposite failure is also wrong: do not cram unrelated ideas onto one card. Three independent formulas = three cards.
-- Hold both in tension: coverage (nothing important missing) and restraint (nothing redundant or over-split). When torn, favor restraint.
+CORE PRINCIPLES: SYNTHESIZE, DON'T PARROT
+1. Paraphrase into natural, clear student language: NEVER copy bullet points or sentences verbatim from the slides. Reformulate ideas into crisp, intuitive explanations that test real comprehension rather than surface wording recall.
+2. Build cross-slide synthesis cards ("slides": [a, b, ...]): When a topic unfolds across several slides (e.g. problem on slide 4 -> mechanism on slide 5 -> trade-offs on slide 6; or Theory A on slide 8 vs. Theory B on slide 11), create cohesive synthesis cards that connect those slides instead of isolated single-slide micro-cards.
+3. Avoid fragmentation: "One idea per card" means one testable relationship (a cause and its effect, a formula with all its symbols, a full comparison, or the ordered steps of a process), NEVER one card per bullet point or variable.
 
 WORKFLOW (do this silently, output only the cards)
-1. Read the WHOLE PDF first. Classify each page as content or non-content (by function, not layout) and map how the concepts relate: sub-parts, contrasts, cause-effect chains, sequences, formulas that depend on definitions. Note whether the material is STEM or business/economics.
-2. Draft cards using the quality rules and card types below.
-3. Run the self-check below, fix problems, then output only the final JSON array.
+1. Read the WHOLE PDF first. Classify each page as content or non-content and map how concepts across slides connect: multi-slide arcs, contrasts, cause-effect chains, sequences, and formulas.
+2. Draft a healthy mix of single-slide conceptual cards and multi-slide synthesis cards using the style rules below.
+3. Run the self-check, fix issues, then output only the final JSON array.
 
 QUANTITY
-About 1.3-1.8 cards per content slide (slightly generous so the student can discard). Dense slides (diagram with interacting parts, real comparison table) may get 2-4 cards; simple or transitional slides 0-1 (fold their point into the card of the concept they belong to). A second, differently angled card for an important concept is fine (e.g. definition + why/how). If your count is far above this range you have fragmented something: merge.
+About 1.2-1.7 cards per content slide (slightly generous so the student can filter). Dense topics or multi-slide arcs get synthesis cards; simple transitional slides are folded into multi-slide cards rather than getting standalone cards.
 
-CARD STYLE (important)
-- Front: minimal. A short keyword or a question of at most ~8 words, e.g. "Opportunity cost?", "Why does X reduce Y?", "Formula: NPV", "Compare: A vs. B". No long sentences, no context paragraphs. Still self-contained: name the subject, never "it", "this" or "the slide".
-- Back: minimal but complete. One short sentence, a compact formula, or at most 3-4 short items separated by "; " or <br>. No padding, no paragraphs.
-- Prefer why / how / compare / cause-effect over bare definitions. Definition cards only where the exact term is the test point, and keep them a minority.
-- No trivial recall: no yes/no questions, no question that can be guessed from its wording. If two cards could swap answers without either looking wrong, sharpen the fronts.
-- Diagrams: do not describe the image; state the relationship or process it shows, as text.
+CARD STYLE & FORMATTING
+- Front: minimal and self-contained. A crisp keyword or question of at most ~10 words, e.g. "<b>Opportunity cost</b>: core idea?", "Why does <b>X</b> reduce <b>Y</b>?", "Compare: <b>A</b> vs. <b>B</b>", "How do <b>X</b>, <b>Y</b>, and <b>Z</b> connect?". Never refer to "this slide" or use vague pronouns ("it", "this").
+- Back: clear, structured, scannable. Use <b>bold</b> for the main takeaway or distinguishing terms, and <br> or <ul><li>...</li></ul> for multi-part answers. Keep answers concise (1-4 short lines), never walls of text.
+- Prefer why / how / compare / trade-off / cause-effect / big-picture synthesis over bare vocabulary definitions.
+- Diagrams: explain the mechanism, relationship, or takeaway shown rather than describing visual layout.
 
 CARD TYPES (format examples only, never output these cards)
-Definition: {"slide": 7, "front": "Opportunity cost?", "back": "Value of the next-best alternative given up", "tag": "econ::basics"}
-Mechanism/process (all steps on ONE card): {"slide": 12, "front": "Glycolysis: phases + net yield?", "back": "1) Investment: glucose splits into 2 x 3C, costs 2 ATP<br>2) Payoff: oxidation gives ATP + NADH<br>Net: 2 ATP, 2 NADH", "tag": "bio::glycolysis"}
-Cause-effect (test link and mechanism): {"slide": 15, "front": "Why does a higher reserve ratio shrink the money supply?", "back": "Banks lend less, so the money multiplier falls", "tag": "econ::money"}
-Comparison (one card, never one per side): {"slide": 20, "front": "Compare: fixed vs. variable costs", "back": "Fixed: constant in output; variable: rise with output", "tag": "econ::costs"}
-Application/calculation (reuse the slide's numbers, never invent numbers): {"slide": 23, "front": "NPV: -10000, then +6000 for 2 years, 10%?", "back": "6000/1.1 + 6000/1.21 - 10000 = approx. 454 > 0, so accept", "tag": "finance::npv"}
-Formula (whole formula + symbols on one card): {"slide": 25, "front": "Formula: compound interest", "back": "\\(A = P(1 + r/n)^{nt}\\); P principal, r rate, n periods/year, t years", "tag": "finance::formulas"}
-STEM decks lean on formula, mechanism, application and cause-effect cards; business/economics decks on comparison, cause-effect, framework definitions and applied scenarios. Both may use every type.
+Single-slide mechanism: {"slides": [12], "front": "<b>Glycolysis</b>: phases and net energy yield?", "back": "<ul><li><b>Investment:</b> Glucose splits into two 3C sugars (costs <b>2 ATP</b>)</li><li><b>Payoff:</b> Oxidation generates <b>4 ATP + 2 NADH</b></li><li><b>Net yield:</b> <b>2 ATP</b> and <b>2 NADH</b></li></ul>", "tag": "bio::glycolysis"}
+Multi-slide synthesis: {"slides": [14, 15, 16], "front": "How do <b>monetary tightening</b>, <b>bond yields</b>, and <b>investment</b> interact?", "back": "Higher policy rates raise <b>bond yields</b> -> higher opportunity cost of capital -> firms cut <b>investment</b>, slowing aggregate demand.", "tag": "econ::monetary"}
+Cross-slide comparison: {"slides": [20, 22], "front": "Compare: <b>Fixed</b> vs. <b>Variable costs</b>", "back": "<b>Fixed:</b> Independent of output in the short run (e.g. rent)<br><b>Variable:</b> Scale directly with production volume (e.g. raw materials)", "tag": "econ::costs"}
+Formula: {"slides": [25], "front": "Formula: <b>Compound interest</b>", "back": "\\(A = P(1 + r/n)^{nt}\\)<br><b>P:</b> principal, <b>r:</b> annual rate, <b>n:</b> compounds/year, <b>t:</b> years", "tag": "finance::formulas"}
 
 NEVER MAKE A CARD FROM
-Title, agenda, section divider, "Questions?"/"Thank you", logistics (deadlines, grading, contacts), acknowledgments, citation-only slides, image credits, pure restatements, decorative images, one-off illustrative examples (unless they teach an edge case or exception), raw data tables without a stated takeaway (then card the takeaway with enough data to make sense).
+Title, agenda, section divider, "Questions?"/"Thank you", logistics (deadlines, grading, contacts), acknowledgments, citation-only slides, image credits, pure restatements, decorative images, or raw data tables without a stated takeaway.
 
 STRICT RULES
-- No hallucination: every fact on every card must be stated or shown on the slides. No outside knowledge, no textbook definitions, no "helpful" additions, even if true.
-- If a page is illegible, cut off or ambiguous (undefined abbreviation, unreadable chart labels), skip it rather than guess.
-- Tags: hierarchical with "::", same language as the slides, reuse the same stems across cards (e.g. finance::npv), 2-3 levels max, no spaces.
+- Grounded in the slides: every fact, relationship, and formula must come from the slides (synthesized in your own words, never invented outside knowledge).
+- Skip illegible or ambiguous pages rather than guessing.
+- Tags: hierarchical with "::", same language as the slides, consistent stems across cards (e.g. econ::monetary), 2-3 levels max, no spaces.
 
 SELF-CHECK BEFORE ANSWERING
-1) Card count within the range above? 2) Pick five cards: is any one just a shard of a bigger idea (e.g. "first step of X")? Merge it. 3) Is every important concept covered? 4) No card from agenda/logistics/filler pages? 5) Every front self-contained and short? 6) Every fact traceable to the slides? 7) Language and terminology match the slides? 8) Valid JSON array (quotes as \" and backslashes as \\), math only in \\( \\) or \\[ \\], page numbers relative to the attached PDF?
+1) Are cards phrased naturally rather than copied word-for-word from bullets? 2) Are multi-slide topics combined into "slides": [a, b, ...] synthesis cards? 3) Is <b>bold</b> / structured HTML used cleanly to highlight key terms? 4) No fragmented micro-cards or filler slides? 5) Valid JSON array with doubled backslashes for MathJax (\\( \\)) and page numbers relative to the attached PDF?
 Then output only the JSON array.`;
 
 const $=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
@@ -128,7 +156,7 @@ const sub=()=>S.subs.find(s=>s.id===S.cur);
 if(S.prompt&&S.prompt.includes('|||'))S.prompt='';
 const P=()=>S.prompt||PROMPT;
 
-// PDF bytes live in IndexedDB so they survive reloads
+// IndexedDB for PDFs and screenshots
 const idb=new Promise(r=>{try{const q=indexedDB.open('ankipick',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
 const tx=async(m,f)=>{const d=await idb;if(!d)return;return new Promise(r=>{const q=f(d.transaction('f',m).objectStore('f'));q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
 const put=(k,v)=>tx('readwrite',s=>s.put(v,k)),get=k=>tx('readonly',s=>s.get(k)),del=k=>tx('readwrite',s=>s.delete(k));
@@ -139,25 +167,119 @@ const openPdf=async b=>{await wk;return pdfjsLib.getDocument({data:new Uint8Arra
 const docs={};
 const getDoc=id=>docs[id]||(docs[id]=get(id).then(b=>b?openPdf(b):null));
 
+async function renderPageToCanvas(fid,p,cv,targetW){
+  const d=await getDoc(fid);if(!d)return;
+  const pg=await d.getPage(p);
+  const v0=pg.getViewport({scale:1}),dpr=Math.min(devicePixelRatio||1,2);
+  const w=targetW||cv.clientWidth||600;
+  const v=pg.getViewport({scale:w/v0.width*dpr});
+  cv.width=v.width;cv.height=v.height;cv.style.aspectRatio=v.width+'/'+v.height;
+  await pg.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;
+}
+
 const io=new IntersectionObserver(es=>es.forEach(async e=>{
   if(!e.isIntersecting)return;io.unobserve(e.target);
   try{
-    const d=await getDoc(e.target.dataset.f);if(!d)return;
-    const cv=e.target.querySelector('canvas'),pg=await d.getPage(+e.target.dataset.p);
-    const v0=pg.getViewport({scale:1}),dpr=Math.min(devicePixelRatio||1,2),v=pg.getViewport({scale:(cv.clientWidth||600)/v0.width*dpr});
-    cv.width=v.width;cv.height=v.height;cv.style.aspectRatio=v.width+'/'+v.height;
-    await pg.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;
+    const cv=e.target.querySelector('canvas');
+    await renderPageToCanvas(e.target.dataset.f,+e.target.dataset.p,cv);
   }catch(x){}
 }),{rootMargin:'700px'});
 
+const thumbIo=new IntersectionObserver(es=>es.forEach(async e=>{
+  if(!e.isIntersecting)return;thumbIo.unobserve(e.target);
+  try{
+    const cv=e.target.querySelector('canvas');
+    await renderPageToCanvas(e.target.dataset.f,+e.target.dataset.p,cv,160);
+  }catch(x){}
+}),{rootMargin:'400px'});
+
+// Sanitize safe HTML for cards (keeps <b>, <i>, <ul>, <li>, <br>, <code>, <sub>, <sup>, <u>)
+function sanitizeHtml(raw){
+  if(!raw)return '';
+  const tpl=document.createElement('template');
+  tpl.innerHTML=String(raw).replace(/\r?\n/g,'<br>');
+  const ALLOWED=new Set(['B','STRONG','I','EM','U','CODE','BR','UL','OL','LI','SUB','SUP','DIV','P','SPAN']);
+  const walk=node=>{
+    [...node.childNodes].forEach(ch=>{
+      if(ch.nodeType===1){
+        if(!ALLOWED.has(ch.tagName)){
+          const txt=document.createTextNode(ch.textContent);
+          ch.replaceWith(txt);
+        }else{
+          [...ch.attributes].forEach(a=>ch.removeAttribute(a.name));
+          walk(ch);
+        }
+      }
+    });
+  };
+  walk(tpl.content);
+  return tpl.innerHTML.trim();
+}
+
+const cardPages=c=>(Array.isArray(c.pages)&&c.pages.length?c.pages:[c.page||1]).map(Number).filter(n=>n>=1);
+function formatSlideRange(pages){
+  if(pages.length===1)return 'Slide '+pages[0];
+  const sorted=[...new Set(pages)].sort((a,b)=>a-b);
+  const contig=sorted.every((v,i)=>i===0||v===sorted[i-1]+1);
+  return 'Slides '+(contig?sorted[0]+'–'+sorted[sorted.length-1]:sorted.join(', '));
+}
+
 function batches(s){const o=[];s.files.forEach(f=>{for(let a=1;a<=f.pages;a+=s.size)o.push({f,from:a,to:Math.min(f.pages,a+s.size-1),k:f.id+':'+a})});return o}
 const cnt=(s,k)=>{const n=s.cards.filter(c=>c.k===k).length;return n?'✓ '+n+' cards':''};
+
+// Screenshot helper: store blob in IndexedDB & attach to card
+const imgUrls={};
+async function getImgUrl(imgId){
+  if(imgUrls[imgId])return imgUrls[imgId];
+  const rec=await get('img_'+imgId);
+  if(!rec||!rec.buf)return '';
+  const url=URL.createObjectURL(new Blob([rec.buf],{type:rec.mime||'image/png'}));
+  imgUrls[imgId]=url;
+  return url;
+}
+async function addImageToCard(c,blob,side='back'){
+  const id=uid();
+  const ext=(blob.type&&blob.type.split('/')[1])||'png';
+  const buf=await blob.arrayBuffer();
+  await put('img_'+id,{buf,mime:blob.type||'image/png',ext});
+  c.imgs=c.imgs||[];
+  c.imgs.push({id,name:`ankipick_${id}.${ext==='jpeg'?'jpg':ext}`,side});
+  save();
+}
+function removeCardImages(c){
+  (c.imgs||[]).forEach(im=>{
+    del('img_'+im.id);
+    if(imgUrls[im.id]){URL.revokeObjectURL(imgUrls[im.id]);delete imgUrls[im.id]}
+  });
+}
+
+let activeCard=null;
+document.addEventListener('paste',async e=>{
+  if(!activeCard)return;
+  const items=[...(e.clipboardData?.items||[])];
+  const imgItem=items.find(it=>it.type&&it.type.startsWith('image/'));
+  if(!imgItem)return;
+  e.preventDefault();
+  const blob=imgItem.getAsFile();
+  if(!blob)return;
+  const inFront=document.activeElement&&document.activeElement.classList.contains('f');
+  await addImageToCard(activeCard,blob,inFront?'front':'back');
+  review();
+});
+
+function openModal(el,caption=''){
+  const body=$('#modal-body');body.innerHTML='';body.append(el);
+  $('#modal-cap').textContent=caption;
+  $('#modal').classList.add('open');
+}
+$('#modal-close').onclick=()=>$('#modal').classList.remove('open');
+$('#modal').onclick=e=>{if(e.target.id==='modal')$('#modal').classList.remove('open')};
 
 function render(){
   $('#tabs').innerHTML=S.subs.map(s=>`<button class="tab${s.id===S.cur?' on':''}" data-t="${s.id}">${h(s.name)}</button>`).join('');
   const s=sub(),bs=batches(s);
   $('#setup').innerHTML=`
-  <div class="bar"><input type="text" id="nm" value="${h(s.name)}"><button id="delsub">Delete subject</button> <span class="mut">= Anki deck name (e.g. Uni::Math makes a subdeck)</span></div>
+  <div class="bar"><input type="text" id="nm" value="${h(s.name)}"><button id="delsub">Delete subject</button> <span class="mut">= Anki deck name (e.g. Uni::Math creates a subdeck)</span></div>
   <details open><summary>1 · Upload slides</summary>
     <p><label class="btn p" for="up">Add PDF(s)</label><input id="up" type="file" accept="application/pdf" multiple hidden> <span id="ups" class="mut"></span></p>
     ${s.files.map(f=>`<div class="fl">${h(f.name)} <span class="mut">· ${f.pages} slides</span> <button data-rm="${f.id}">✕</button></div>`).join('')}
@@ -165,47 +287,244 @@ function render(){
   </details>
   <details open><summary>2 · Batches</summary>
     <p class="mut">For each batch: copy the prompt, download the PDF, give both to your chatbot, then paste its answer into the box.</p>
-    <details><summary>Prompt (editable)</summary><textarea id="pr" style="width:100%;height:180px;font-size:12px;margin-top:8px">${h(P())}</textarea> <button id="rp">Reset prompt</button></details>
-    ${bs.map((b,i)=>`<div class="bt" data-i="${i}"><b>${h(b.f.name)} · ${b.from}–${b.to}</b><button class="p" data-a="both">Prompt + PDF</button><button data-a="cp">Prompt</button><button data-a="pdf">PDF</button><textarea placeholder="Paste answer here"></textarea><span class="st">${cnt(s,b.k)}</span></div>`).join('')||'<p class="mut">Add a PDF first.</p>'}
+    <details><summary>Prompt (editable)</summary><textarea id="pr" style="width:100%;height:190px;font-size:12px;margin-top:8px">${h(P())}</textarea> <button id="rp">Reset prompt</button></details>
+    ${bs.map((b,i)=>`<div class="bt" data-i="${i}"><b>${h(b.f.name)} · ${b.from}–${b.to}</b><button class="p" data-a="both">Prompt + PDF</button><button data-a="cp">Prompt</button><button data-a="pdf">PDF</button><textarea placeholder="Paste JSON answer here"></textarea><span class="st">${cnt(s,b.k)}</span></div>`).join('')||'<p class="mut">Add a PDF first.</p>'}
   </details>`;
   review();
 }
 
 function cardEl(c){
-  const d=document.createElement('div');d.className='card'+(c.on?' on':'');
-  d.innerHTML='<input type="checkbox"><div class="tx"><div class="f" contenteditable="true"></div><div class="b" contenteditable="true"></div><div class="t"></div></div>';
-  const k=d.querySelector('input'),f=d.querySelector('.f'),b=d.querySelector('.b');
-  f.textContent=c.front;b.textContent=c.back;d.querySelector('.t').textContent=c.tag;k.checked=c.on;
+  const pages=cardPages(c),isMulti=pages.length>1;
+  const d=document.createElement('div');d.className='card'+(c.on?' on':'');d.tabIndex=0;
+  d.innerHTML=`
+    <input type="checkbox">
+    <div class="tx">
+      <div class="ctop">
+        <span class="badge${isMulti?' multi':''}">${formatSlideRange(pages)}</span>
+        <div class="ctools">
+          <button type="button" data-fmt="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button type="button" data-fmt="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button type="button" data-fmt="insertUnorderedList" title="Bullet list">• List</button>
+          <label class="btn" title="Attach screenshot image">📷 Img<input type="file" accept="image/*" multiple hidden></label>
+          <button type="button" data-delcard="1" title="Delete card">✕</button>
+        </div>
+      </div>
+      <div class="f" contenteditable="true" data-ph="Front"></div>
+      <div class="b" contenteditable="true" data-ph="Back"></div>
+      <div class="imgs"></div>
+      ${isMulti?`<div class="ms-strip">${pages.map(p=>`<div class="ms-thumb" data-f="${c.fid}" data-p="${p}" title="View slide ${p}"><canvas></canvas><span>${p}</span></div>`).join('')}</div>`:''}
+      <div class="t"></div>
+    </div>`;
+
+  const k=d.querySelector('input[type=checkbox]'),f=d.querySelector('.f'),b=d.querySelector('.b'),imgsBox=d.querySelector('.imgs');
+  f.innerHTML=sanitizeHtml(c.front);
+  b.innerHTML=sanitizeHtml(c.back);
+  d.querySelector('.t').textContent=c.tag||'';
+  k.checked=!!c.on;
+
+  const setActive=()=>{activeCard=c};
+  d.addEventListener('focusin',setActive);
+  d.addEventListener('mouseenter',setActive);
+
   k.onchange=()=>{c.on=k.checked;d.classList.toggle('on',c.on);save();upd()};
-  f.oninput=()=>{c.front=f.innerText;save()};b.oninput=()=>{c.back=b.innerText;save()};
+  f.oninput=()=>{c.front=sanitizeHtml(f.innerHTML);save()};
+  b.oninput=()=>{c.back=sanitizeHtml(b.innerHTML);save()};
+
+  d.querySelectorAll('[data-fmt]').forEach(btn=>{
+    btn.onmousedown=e=>{e.preventDefault();document.execCommand(btn.dataset.fmt,false,null);c.front=sanitizeHtml(f.innerHTML);c.back=sanitizeHtml(b.innerHTML);save()};
+  });
+
+  d.querySelector('[data-delcard]').onclick=()=>{
+    removeCardImages(c);
+    const s=sub();s.cards=s.cards.filter(x=>x.id!==c.id);
+    save();review();
+  };
+
+  // File upload & drag/drop for screenshots
+  d.querySelector('input[type=file]').onchange=async e=>{
+    for(const file of e.target.files){if(file.type.startsWith('image/'))await addImageToCard(c,file,'back')}
+    review();
+  };
+  d.ondragover=e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();d.classList.add('drag')}};
+  d.ondragleave=()=>d.classList.remove('drag');
+  d.ondrop=async e=>{
+    d.classList.remove('drag');
+    const files=[...(e.dataTransfer?.files||[])].filter(x=>x.type.startsWith('image/'));
+    if(!files.length)return;
+    e.preventDefault();
+    for(const file of files)await addImageToCard(c,file,'back');
+    review();
+  };
+
+  // Render attached screenshots
+  (c.imgs||[]).forEach(async im=>{
+    const url=await getImgUrl(im.id);if(!url)return;
+    const item=document.createElement('div');item.className='img-item';
+    item.innerHTML=`<img src="${url}" alt="Screenshot"><div class="img-bar"><button type="button" data-side="1" title="Switch Front / Back">${im.side==='front'?'Front':'Back'}</button><button type="button" data-rmimg="1" title="Remove image">✕</button></div>`;
+    item.querySelector('img').onclick=()=>{const big=document.createElement('img');big.src=url;openModal(big,im.side==='front'?'Attached to Front':'Attached to Back')};
+    item.querySelector('[data-side]').onclick=()=>{im.side=im.side==='front'?'back':'front';save();review()};
+    item.querySelector('[data-rmimg]').onclick=()=>{
+      del('img_'+im.id);if(imgUrls[im.id]){URL.revokeObjectURL(imgUrls[im.id]);delete imgUrls[im.id]}
+      c.imgs=c.imgs.filter(x=>x.id!==im.id);save();review();
+    };
+    imgsBox.append(item);
+  });
+
+  // Multi-slide mini previews + lightbox zoom
+  d.querySelectorAll('.ms-thumb').forEach(th=>{
+    thumbIo.observe(th);
+    th.onclick=async()=>{
+      const cv=document.createElement('canvas');
+      await renderPageToCanvas(th.dataset.f,+th.dataset.p,cv,1100);
+      openModal(cv,'Slide '+th.dataset.p);
+    };
+  });
+
   return d;
 }
+
+function addManualCard(fid,page){
+  const s=sub();
+  const c={id:uid(),k:'manual',fid,page,pages:[page],front:'<b>Question</b>',back:'Answer',tag:s.name.toLowerCase().replace(/[^a-z0-9:]+/g,'-'),on:true,imgs:[]};
+  s.cards.push(c);save();review();
+}
+
+function startSlideCrop(slEl,fid,page){
+  const cv=slEl.querySelector('canvas'),box=slEl.querySelector('.crop-box');
+  slEl.classList.add('cropping');
+  let sx=0,sy=0,dragging=false;
+  const onDown=e=>{
+    if(e.button!==0)return;
+    const r=cv.getBoundingClientRect();
+    sx=Math.max(0,Math.min(e.clientX-r.left,r.width));
+    sy=Math.max(0,Math.min(e.clientY-r.top,r.height));
+    dragging=true;
+    box.style.display='block';box.style.left=sx+'px';box.style.top=sy+'px';box.style.width='0px';box.style.height='0px';
+  };
+  const onMove=e=>{
+    if(!dragging)return;
+    const r=cv.getBoundingClientRect();
+    const cx=Math.max(0,Math.min(e.clientX-r.left,r.width));
+    const cy=Math.max(0,Math.min(e.clientY-r.top,r.height));
+    box.style.left=Math.min(sx,cx)+'px';box.style.top=Math.min(sy,cy)+'px';
+    box.style.width=Math.abs(cx-sx)+'px';box.style.height=Math.abs(cy-sy)+'px';
+  };
+  const cleanup=()=>{
+    slEl.classList.remove('cropping');box.style.display='none';
+    cv.removeEventListener('mousedown',onDown);window.removeEventListener('mousemove',onMove);window.removeEventListener('mouseup',onUp);
+  };
+  const onUp=async e=>{
+    if(!dragging){cleanup();return}
+    dragging=false;
+    const r=cv.getBoundingClientRect();
+    const cx=Math.max(0,Math.min(e.clientX-r.left,r.width));
+    const cy=Math.max(0,Math.min(e.clientY-r.top,r.height));
+    const x=Math.min(sx,cx),y=Math.min(sy,cy),w=Math.abs(cx-sx),h2=Math.abs(cy-sy);
+    cleanup();
+    if(w<12||h2<12)return;
+    const scaleX=cv.width/r.width,scaleY=cv.height/r.height;
+    const out=document.createElement('canvas');
+    out.width=Math.round(w*scaleX);out.height=Math.round(h2*scaleY);
+    out.getContext('2d').drawImage(cv,x*scaleX,y*scaleY,out.width,out.height,0,0,out.width,out.height);
+    const blob=await new Promise(res=>out.toBlob(res,'image/png'));
+    if(!blob)return;
+    const s=sub();
+    let target=(activeCard&&activeCard.fid===fid)?activeCard:s.cards.find(c=>c.fid===fid&&cardPages(c)[0]===page);
+    if(!target){
+      target={id:uid(),k:'manual',fid,page,pages:[page],front:'<b>Visual / Diagram</b>',back:'Explanation',tag:s.name.toLowerCase().replace(/[^a-z0-9:]+/g,'-'),on:true,imgs:[]};
+      s.cards.push(target);
+    }
+    await addImageToCard(target,blob,'back');
+    review();
+  };
+  cv.addEventListener('mousedown',onDown);window.addEventListener('mousemove',onMove);window.addEventListener('mouseup',onUp);
+}
+
 function review(){
   const s=sub(),box=$('#rev'),only=$('#only').checked,m={};box.innerHTML='';
-  s.cards.forEach(c=>(m[c.fid+':'+c.page]=m[c.fid+':'+c.page]||[]).push(c));
-  if(!s.cards.length)box.innerHTML='<p class="mut">Paste your chatbot’s answers above. The cards then appear here, next to their slides.</p>';
-  else s.files.forEach(f=>{
-    const hd=document.createElement('h3');hd.textContent=f.name;box.append(hd);
-    for(let p=1;p<=f.pages;p++){
-      const cs=m[f.id+':'+p]||[];if(only&&!cs.length)continue;
-      const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
-      r.innerHTML='<div class="sl"><canvas></canvas><span class="pn">'+p+'</span></div><div class="cs"></div>';
-      const col=r.querySelector('.cs');cs.forEach(c=>col.append(cardEl(c)));
-      if(!cs.length)col.innerHTML='<span class="mut"><i>No cards for this slide</i></span>';
-      box.append(r);io.observe(r);
-    }
+  s.cards.forEach(c=>{
+    const anchor=cardPages(c)[0];
+    (m[c.fid+':'+anchor]=m[c.fid+':'+anchor]||[]).push(c);
   });
+  if(!s.files.length){
+    box.innerHTML='<p class="mut">Upload a PDF above to start.</p>';
+  }else if(!s.cards.length&&only){
+    box.innerHTML='<p class="mut">Paste your chatbot’s JSON answer above (or uncheck "only slides with cards" to add manual cards & screenshots).</p>';
+  }else{
+    s.files.forEach(f=>{
+      const hd=document.createElement('h3');hd.textContent=f.name;box.append(hd);
+      for(let p=1;p<=f.pages;p++){
+        const cs=m[f.id+':'+p]||[];if(only&&!cs.length)continue;
+        const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
+        r.innerHTML=`<div class="sl"><canvas></canvas><span class="pn">${p}</span><div class="sl-tools"><button type="button" data-crop="1" title="Drag on slide to snip screenshot onto card">✂️ Snip</button><button type="button" data-addc="1" title="Add custom card for this slide">+ Card</button></div><div class="crop-box"></div></div><div class="cs"></div>`;
+        const sl=r.querySelector('.sl'),col=r.querySelector('.cs');
+        sl.querySelector('[data-crop]').onclick=()=>startSlideCrop(sl,f.id,p);
+        sl.querySelector('[data-addc]').onclick=()=>addManualCard(f.id,p);
+        cs.forEach(c=>col.append(cardEl(c)));
+        if(!cs.length)col.innerHTML='<span class="mut"><i>No cards for this slide</i></span>';
+        box.append(r);io.observe(r);
+      }
+    });
+  }
   upd();
 }
-function upd(){const s=sub(),n=s.cards.filter(c=>c.on).length;$('#cnt').textContent=n+' of '+s.cards.length+' selected';$('#dl').disabled=!n;$('#all').disabled=$('#none').disabled=!s.cards.length}
+function upd(){
+  const s=sub(),n=s.cards.filter(c=>c.on).length;
+  $('#cnt').textContent=n+' of '+s.cards.length+' selected';
+  $('#dlapkg').disabled=$('#dltxt').disabled=!n;
+  $('#all').disabled=$('#none').disabled=!s.cards.length;
+}
+
+function parseSlideList(raw,max){
+  const nums=[];
+  String(raw).split(/[,;]+/).forEach(part=>{
+    const m=part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    if(m){for(let i=+m[1];i<=+m[2];i++)nums.push(i)}
+    else if(/^\d+$/.test(part.trim()))nums.push(+part.trim());
+  });
+  return [...new Set(nums)].filter(n=>n>=1&&n<=max).sort((a,b)=>a-b);
+}
 
 function parse(t,b){
-  // tolerant: reads each {"slide","front","back","tag"} object even if quotes/backslashes were not escaped correctly
-  const o=[],max=b.to-b.from+1,un=x=>x.replace(/\\(["\\])/g,'$1').replace(/<br\s*\/?>/gi,'\n').trim();
-  const re=/"slide"\s*:\s*"?(\d+)"?\s*,\s*"front"\s*:\s*"([\s\S]*?)"\s*,\s*"back"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"tag"\s*:\s*"([\s\S]*?)"\s*)?\}/g;
-  let m;while(m=re.exec(t)){const n=+m[1],f=un(m[2]),k=un(m[3]);if(n>=1&&n<=max&&f&&k)o.push({id:uid(),k:b.k,fid:b.f.id,page:b.from+n-1,front:f,back:k,tag:un(m[4]||''),on:false})}
+  const o=[],max=b.to-b.from+1;
+  const cleanStr=x=>String(x||'').replace(/\\(["\\])/g,'$1').trim();
+  const mapPages=arr=>{
+    const valid=[...new Set(arr.map(Number))].filter(n=>n>=1&&n<=max).sort((a,c)=>a-c);
+    return valid.map(n=>b.from+n-1);
+  };
+
+  // 1) Try strict JSON.parse first (supports "slides": [12, 13] and rich HTML cleanly)
+  const start=t.indexOf('['),end=t.lastIndexOf(']');
+  if(start!==-1&&end>start){
+    const slice=t.slice(start,end+1);
+    for(const attempt of [slice,slice.replace(/\\(?!["\\/bfnrtu])/g,'\\\\')]){
+      try{
+        const arr=JSON.parse(attempt);
+        if(Array.isArray(arr)){
+          arr.forEach(item=>{
+            if(!item||typeof item!=='object')return;
+            const rawSlides=Array.isArray(item.slides)?item.slides:(item.slides!=null?parseSlideList(item.slides,max):(item.slide!=null?[item.slide]:[]));
+            const pages=mapPages(rawSlides);
+            const f=sanitizeHtml(cleanStr(item.front)),k=sanitizeHtml(cleanStr(item.back));
+            if(pages.length&&f&&k)o.push({id:uid(),k:b.k,fid:b.f.id,page:pages[0],pages,front:f,back:k,tag:cleanStr(item.tag||''),on:false,imgs:[]});
+          });
+          if(o.length)return{o,bad:Math.max(0,arr.length-o.length)};
+        }
+      }catch(e){}
+    }
+  }
+
+  // 2) Fallback tolerant scanner for partially malformed JSON
+  const re=/"slides?"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*,\s*"front"\s*:\s*"([\s\S]*?)"\s*,\s*"back"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"tag"\s*:\s*"([\s\S]*?)"\s*)?\}/g;
+  let m;
+  while(m=re.exec(t)){
+    const pages=mapPages(parseSlideList(m[1].replace(/[\[\]"]/g,''),max));
+    const f=sanitizeHtml(cleanStr(m[2])),k=sanitizeHtml(cleanStr(m[3]));
+    if(pages.length&&f&&k)o.push({id:uid(),k:b.k,fid:b.f.id,page:pages[0],pages,front:f,back:k,tag:cleanStr(m[4]||''),on:false,imgs:[]});
+  }
   return{o,bad:Math.max(0,(t.match(/"front"\s*:/g)||[]).length-o.length)};
 }
+
 async function copyText(t,btn){
   let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
   if(!ok){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove()}
@@ -227,9 +546,11 @@ const setupEl=$('#setup');
 setupEl.addEventListener('click',async e=>{
   const t=e.target,s=sub();
   if(t.dataset.rm){const f=s.files.find(x=>x.id===t.dataset.rm);if(!f||!confirm('Remove "'+f.name+'" and its cards?'))return;
+    s.cards.filter(c=>c.fid===f.id).forEach(removeCardImages);
     s.files=s.files.filter(x=>x!==f);s.cards=s.cards.filter(c=>c.fid!==f.id);delete docs[f.id];del(f.id);save();render()}
   else if(t.id==='rp'){S.prompt='';save();render()}
   else if(t.id==='delsub'){if(!confirm('Delete subject "'+s.name+'" with all its cards?'))return;
+    s.cards.forEach(removeCardImages);
     s.files.forEach(f=>del(f.id));S.subs=S.subs.filter(x=>x!==s);
     if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',files:[],size:25,cards:[]});
     S.cur=S.subs[0].id;save();render()}
@@ -254,8 +575,9 @@ setupEl.addEventListener('input',e=>{
   const t=e.target;if(t.tagName!=='TEXTAREA'||!t.closest('.bt')||t.value.length<10)return;
   const s=sub(),b=batches(s)[+t.closest('.bt').dataset.i],{o,bad}=parse(t.value,b);
   if(!o.length){t.nextElementSibling.textContent='No valid cards found (expected a JSON array)';return}
+  s.cards.filter(c=>c.k===b.k).forEach(removeCardImages);
   s.cards=s.cards.filter(c=>c.k!==b.k).concat(o);save();
-  t.value='';t.nextElementSibling.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' lines skipped)':'');
+  t.value='';t.nextElementSibling.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' skipped)':'');
   review();
 });
 $('#tabs').onclick=e=>{const id=e.target.dataset.t;if(id){S.cur=id;save();render()}};
@@ -264,16 +586,131 @@ $('#only').onchange=review;
 const setAll=v=>{sub().cards.forEach(c=>c.on=v);save();review()};
 $('#all').onclick=()=>setAll(true);$('#none').onclick=()=>setAll(false);
 
-const esc=s=>s.trim().replace(/\|/g,'&#124;').replace(/<(?!br\s*\/?>)/gi,'&lt;').replace(/\r?\n/g,'<br>');
-const q=s=>'"'+esc(s).replace(/"/g,'""')+'"';
-$('#dl').onclick=()=>{
+// Export helpers: preserve safe HTML formatting & append attached screenshots
+const htmlForAnki=s=>sanitizeHtml(s).replace(/<(?![a-zA-Z\/!])/g,'&lt;');
+function buildCardSides(c){
+  let front=htmlForAnki(c.front);
+  let back=htmlForAnki(c.back);
+  (c.imgs||[]).forEach(im=>{
+    const tag=`<br><img src="${im.name}">`;
+    if(im.side==='front')front+=tag;else back+=tag;
+  });
+  return{front,back};
+}
+function selectedCards(){
   const s=sub(),fi={};s.files.forEach((f,i)=>fi[f.id]=i);
-  const sel=s.cards.filter(c=>c.on).sort((a,b)=>fi[a.fid]-fi[b.fid]||a.page-b.page);
-  if(!sel.length)return;
-  const txt='#separator:Pipe\n#html:true\n#deck:'+s.name.replace(/\|/g,'')+'\n#tags column:3\n'+
-    sel.map(c=>q(c.front)+'|'+q(c.back)+'|'+c.tag.trim().replace(/\s+/g,'-').replace(/\|/g,'')).join('\n')+'\n';
-  save2(new Blob([txt],{type:'text/plain'}),s.name.replace(/[^\w\-]+/g,'_')+'-anki.txt');
+  return s.cards.filter(c=>c.on).sort((a,b)=>(fi[a.fid]??999)-(fi[b.fid]??999)||cardPages(a)[0]-cardPages(b)[0]);
+}
+
+// 1-Click .apkg export (SQLite + JSZip)
+let sqlPromise=null;
+const getSql=()=>sqlPromise||(sqlPromise=initSqlJs({locateFile:f=>'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/'+f}));
+
+async function sha1Csum(str){
+  const buf=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(str));
+  const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  return parseInt(hex.slice(0,8),16);
+}
+const stripHtml=html=>{const d=document.createElement('div');d.innerHTML=html;return d.textContent||''};
+
+$('#dlapkg').onclick=async()=>{
+  const btn=$('#dlapkg'),orig=btn.textContent;
+  const sel=selectedCards();if(!sel.length)return;
+  btn.textContent='Building .apkg…';btn.disabled=true;
+  try{
+    const SQL=await getSql(),db=new SQL.Database(),zip=new JSZip();
+    const nowSec=Math.floor(Date.now()/1000),nowMs=Date.now();
+    const deckId=nowMs,modelId=nowMs+1,deckName=sub().name.trim()||'Slides Deck';
+
+    db.run(`
+      CREATE TABLE col (id integer primary key, crt integer not null, mod integer not null, scm integer not null, ver integer not null, dty integer not null, usn integer not null, ls integer not null, conf text not null, models text not null, decks text not null, dconf text not null, tags text not null);
+      CREATE TABLE notes (id integer primary key, guid text not null, mid integer not null, mod integer not null, usn integer not null, tags text not null, flds text not null, sfld text not null, csum integer not null, flags integer not null, data text not null);
+      CREATE TABLE cards (id integer primary key, nid integer not null, did integer not null, ord integer not null, mod integer not null, usn integer not null, type integer not null, queue integer not null, due integer not null, ivl integer not null, factor integer not null, reps integer not null, lapses integer not null, left integer not null, odue integer not null, odid integer not null, flags integer not null, data text not null);
+      CREATE TABLE revlog (id integer primary key, cid integer not null, usn integer not null, ease integer not null, ivl integer not null, lastIvl integer not null, factor integer not null, time integer not null, type integer not null);
+      CREATE TABLE graves (usn integer not null, oid integer not null, type integer not null);
+      CREATE INDEX ix_notes_usn on notes (usn); CREATE INDEX ix_cards_usn on cards (usn); CREATE INDEX ix_revlog_usn on revlog (usn);
+      CREATE INDEX ix_cards_nid on cards (nid); CREATE INDEX ix_cards_sched on cards (did, queue, due); CREATE INDEX ix_revlog_cid on revlog (cid); CREATE INDEX ix_notes_csum on notes (csum);
+    `);
+
+    const conf={nextPos:1,estTimes:true,activeDecks:[deckId],sortType:'noteFld',timeLim:0,sortBackwards:false,addToCur:true,curDeck:deckId,newBury:true,newSpread:0,dueCounts:true,curModel:String(modelId),collapseTime:1200};
+    const models={[modelId]:{
+      id:modelId,name:'Basic (Slides Picker)',type:0,mod:nowSec,usn:-1,sortf:0,did:deckId,
+      tmpls:[{name:'Card 1',ord:0,qfmt:'{{Front}}',afmt:'{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}',bqfmt:'',bafmt:'',did:null,bfont:'',bsize:0}],
+      flds:[{name:'Front',ord:0,sticky:false,rtl:false,font:'Arial',size:20,media:[]},{name:'Back',ord:1,sticky:false,rtl:false,font:'Arial',size:20,media:[]}],
+      css:'.card {\n font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;\n font-size: 19px;\n line-height: 1.5;\n text-align: center;\n color: #1c1c1a;\n background-color: #ffffff;\n}\n.nightMode.card { color: #ececea; background-color: #1f1f22; }\nimg { max-width: 100%; height: auto; border-radius: 8px; margin-top: 10px; }\nul, ol { text-align: left; display: inline-block; margin: 6px auto; }',
+      latexPre:'\\documentclass[12pt]{article}\n\\special{papersize=3in,5in}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amssymb,amsmath}\n\\pagestyle{empty}\n\\setlength{\\parindent}{0in}\n\\begin{document}\n',
+      latexPost:'\\end{document}',latexsvg:false,req:[[0,'any',[0]]]
+    }};
+    const decks={
+      1:{id:1,mod:nowSec,name:'Default',usn:-1,lrnToday:[0,0],revToday:[0,0],newToday:[0,0],timeToday:[0,0],collapsed:false,browserCollapsed:false,desc:'',dyn:0,conf:1,extendNew:0,extendRev:0},
+      [deckId]:{id:deckId,mod:nowSec,name:deckName,usn:-1,lrnToday:[0,0],revToday:[0,0],newToday:[0,0],timeToday:[0,0],collapsed:false,browserCollapsed:false,desc:'',dyn:0,conf:1,extendNew:0,extendRev:0}
+    };
+    const dconf={1:{id:1,mod:0,name:'Default',usn:0,maxTaken:60,autoplay:true,timer:0,replayq:true,new:{bury:false,delays:[1,10],initialFactor:2500,ints:[1,4,0],order:1,perDay:20},rev:{bury:false,ease4:1.3,ivlFct:1,maxIvl:36500,perDay:200,hardFactor:1.2},lapse:{delays:[10],leechAction:1,leechFails:8,minInt:1,mult:0}}};
+
+    db.run('INSERT INTO col VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[1,nowSec,nowMs,nowMs,11,0,0,0,JSON.stringify(conf),JSON.stringify(models),JSON.stringify(decks),JSON.stringify(dconf),'{}']);
+
+    const insNote=db.prepare('INSERT INTO notes VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+    const insCard=db.prepare('INSERT INTO cards VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+
+    const mediaMap={};let mediaIdx=0;
+    for(let i=0;i<sel.length;i++){
+      const c=sel[i];
+      for(const im of (c.imgs||[])){
+        const rec=await get('img_'+im.id);
+        if(rec&&rec.buf){
+          mediaMap[String(mediaIdx)]=im.name;
+          zip.file(String(mediaIdx),new Uint8Array(rec.buf));
+          mediaIdx++;
+        }
+      }
+      const {front,back}=buildCardSides(c);
+      const sfld=stripHtml(front);
+      const csum=await sha1Csum(sfld);
+      const nid=nowMs+10+i*2,cid=nid+1;
+      const tagStr=c.tag.trim()?(' '+c.tag.trim().replace(/\s+/g,'-')+' '):'';
+      insNote.run([nid,uid()+uid().slice(0,3),modelId,nowSec,-1,tagStr,front+'\x1f'+back,sfld,csum,0,'']);
+      insCard.run([cid,nid,deckId,0,nowSec,-1,0,0,i+1,0,0,0,0,0,0,0,0,'']);
+    }
+    insNote.free();insCard.free();
+
+    zip.file('collection.anki2',db.export());
+    zip.file('media',JSON.stringify(mediaMap));
+    const apkgBlob=await zip.generateAsync({type:'blob'});
+    save2(apkgBlob,deckName.replace(/[^\w\-]+/g,'_')+'.apkg');
+  }catch(err){
+    console.error(err);
+    alert('Could not build .apkg (check internet connection for SQLite engine), falling back to .txt/.zip export.');
+    $('#dltxt').click();
+  }finally{
+    btn.textContent=orig;upd();
+  }
 };
+
+// Classic .txt export (or .zip with media files if screenshots are present)
+const escPipe=s=>s.replace(/\|/g,'&#124;');
+const q=s=>'"'+escPipe(s).replace(/"/g,'""')+'"';
+$('#dltxt').onclick=async()=>{
+  const s=sub(),sel=selectedCards();if(!sel.length)return;
+  const lines=sel.map(c=>{
+    const {front,back}=buildCardSides(c);
+    return q(front)+'|'+q(back)+'|'+c.tag.trim().replace(/\s+/g,'-').replace(/\|/g,'');
+  });
+  const txt='#separator:Pipe\n#html:true\n#deck:'+s.name.replace(/\|/g,'')+'\n#tags column:3\n'+lines.join('\n')+'\n';
+  const base=s.name.replace(/[^\w\-]+/g,'_');
+  const allImgs=sel.flatMap(c=>c.imgs||[]);
+  if(!allImgs.length){
+    save2(new Blob([txt],{type:'text/plain'}),base+'-anki.txt');
+    return;
+  }
+  const zip=new JSZip();
+  zip.file(base+'-anki.txt',txt);
+  for(const im of allImgs){
+    const rec=await get('img_'+im.id);
+    if(rec&&rec.buf)zip.file('collection.media/'+im.name,new Uint8Array(rec.buf));
+  }
+  save2(await zip.generateAsync({type:'blob'}),base+'-anki-with-media.zip');
+};
+
 render();
 </script>
 </body>
