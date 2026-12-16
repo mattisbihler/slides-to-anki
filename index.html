@@ -47,7 +47,7 @@ h3{margin:18px 0 0;font-size:15px}
 <body>
 <header><span id="tabs"></span><button id="addsub">+ Subject</button></header>
 <main>
-  <div id="top"></div>
+  <div id="setup"></div>
   <div id="rbar">
     <b>3 · Pick cards</b><span id="cnt" class="mut"></span>
     <label class="mut"><input type="checkbox" id="only" checked> only slides with cards</label>
@@ -60,42 +60,62 @@ h3{margin:18px 0 0;font-size:15px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>
-const PROMPT=String.raw`You are turning part of a lecture slide deck (attached PDF) into Anki flashcards. The student will pick the best cards afterwards, so generate slightly MORE cards than strictly needed, but never fragment one idea into shards.
+const PROMPT=String.raw`You are turning part of a university lecture slide deck (the attached PDF) into Anki flashcards. The student will pick the best cards afterwards, so generate slightly MORE cards than a lean deck would contain, but never fragment one idea into shards.
 
 OUTPUT FORMAT
-Return ONLY plain text, one card per line, nothing else (no intro, no code block, no numbering):
+Return ONLY plain text, one card per line, nothing else (no intro, no code block, no numbering, no closing remark):
 slide ||| front ||| back ||| tag
-Example: 12 ||| Opportunity cost? ||| Value of the next-best alternative given up ||| econ::basics
-- slide = page number inside the attached PDF (1 = first page).
+- slide = page number inside the attached PDF (first page = 1). Ignore slide numbers printed on the slides.
 - Fields are separated by ||| (never use ||| inside a field). Quotes and backslashes can be written normally, no escaping needed.
-- Every card on ONE line. For a line break inside a field write <br>.
-- Math: \( ... \) inline, never $...$.
+- Every card on ONE physical line. For a line break inside a field write <br>. No other HTML.
+- Math in MathJax style: \( ... \) inline, \[ ... \] for display. Never use $...$ or $$...$$, never <anki-mathjax> tags.
 - Sorted by slide number.
 
 LANGUAGE
-Write fronts, backs and tags in the same language as the slides, using the terminology students of that subject use. These instructions being in English is irrelevant.
+Write fronts, backs and tags in the same language as the slides, using the natural terminology students of that subject use. These instructions being in English is irrelevant.
+
+READ THIS FIRST: FRAGMENTATION IS THE ENEMY
+The main way this task goes wrong is turning every bullet into its own disconnected card. A mechanism becomes five meaningless shards, a formula becomes one card per variable, a comparison becomes two separate "what is X" cards and loses the point of the slide.
+- "Cover everything" means conceptual completeness, not textual completeness. Every concept that matters for understanding or exams must be testable somewhere. That does not mean every sentence gets a card.
+- "One idea per card" means one testable relationship, not one fact: a cause and its effect, a formula with all its symbols, a contrast, or the ordered steps of a process are each ONE card. Never split a formula per variable or a process per step just because the list is long.
+- The opposite failure is also wrong: do not cram unrelated ideas onto one card. Three independent formulas = three cards.
+- Hold both in tension: coverage (nothing important missing) and restraint (nothing redundant or over-split). When torn, favor restraint.
+
+WORKFLOW (do this silently, output only the cards)
+1. Read the WHOLE PDF first. Classify each page as content or non-content (by function, not layout) and map how the concepts relate: sub-parts, contrasts, cause-effect chains, sequences, formulas that depend on definitions. Note whether the material is STEM or business/economics.
+2. Draft cards using the quality rules and card types below.
+3. Run the self-check below, fix problems, then output only the final lines.
+
+QUANTITY
+About 1.3-1.8 cards per content slide (slightly generous so the student can discard). Dense slides (diagram with interacting parts, real comparison table) may get 2-4 cards; simple or transitional slides 0-1 (fold their point into the card of the concept they belong to). A second, differently angled card for an important concept is fine (e.g. definition + why/how). If your count is far above this range you have fragmented something: merge.
 
 CARD STYLE (important)
-- Front: minimal. A short keyword or a question of at most ~8 words, e.g. "Opportunity cost?", "Why does X reduce Y?", "Formula: NPV", "Compare: monopoly vs. oligopoly". No long sentences, no context paragraphs. It must still be self-contained (name the subject, never "it" or "the slide").
-- Back: minimal. One short sentence, a compact formula, or at most 3-4 short items separated by "; " or " / ". No padding, no full paragraphs.
-- Prefer why / how / compare / cause-effect over bare definitions. Definitions only where the exact term is the test point.
+- Front: minimal. A short keyword or a question of at most ~8 words, e.g. "Opportunity cost?", "Why does X reduce Y?", "Formula: NPV", "Compare: A vs. B". No long sentences, no context paragraphs. Still self-contained: name the subject, never "it", "this" or "the slide".
+- Back: minimal but complete. One short sentence, a compact formula, or at most 3-4 short items separated by "; " or <br>. No padding, no paragraphs.
+- Prefer why / how / compare / cause-effect over bare definitions. Definition cards only where the exact term is the test point, and keep them a minority.
+- No trivial recall: no yes/no questions, no question that can be guessed from its wording. If two cards could swap answers without either looking wrong, sharpen the fronts.
+- Diagrams: do not describe the image; state the relationship or process it shows, as text.
 
-WHAT COUNTS AS ONE CARD
-- One card per testable relationship, not per fact: a formula with all its symbols = one card; a process with all its steps = one card; a comparison = one card (never one per side); a cause and its effect = one card.
-- Independent formulas or concepts that share no relationship get separate cards.
-- Never split a list of steps or variables across cards just because it is long.
+CARD TYPES (format examples only, never output these lines)
+Definition: 7 ||| Opportunity cost? ||| Value of the next-best alternative given up ||| econ::basics
+Mechanism/process (all steps on ONE card): 12 ||| Glycolysis: phases + net yield? ||| 1) Investment: glucose splits into 2 x 3C, costs 2 ATP<br>2) Payoff: oxidation gives ATP + NADH<br>Net: 2 ATP, 2 NADH ||| bio::glycolysis
+Cause-effect (test link and mechanism): 15 ||| Why does a higher reserve ratio shrink the money supply? ||| Banks lend less, so the money multiplier falls ||| econ::money
+Comparison (one card, never one per side): 20 ||| Compare: fixed vs. variable costs ||| Fixed: constant in output; variable: rise with output ||| econ::costs
+Application/calculation (reuse the slide's numbers, never invent numbers): 23 ||| NPV: -10000, then +6000 for 2 years, 10%? ||| 6000/1.1 + 6000/1.21 - 10000 = approx. 454 > 0, so accept ||| finance::npv
+Formula (whole formula + symbols on one card): 25 ||| Formula: compound interest ||| \(A = P(1 + r/n)^{nt}\); P principal, r rate, n periods/year, t years ||| finance::formulas
+STEM decks lean on formula, mechanism, application and cause-effect cards; business/economics decks on comparison, cause-effect, framework definitions and applied scenarios. Both may use every type.
 
-COVERAGE AND QUANTITY
-- Skip title, agenda, section dividers, logistics, "Questions?", acknowledgments, citation-only slides and pure restatements.
-- Aim for about 1.3-1.8 cards per content slide (more than a lean deck, so the student can discard). Dense slides may get 2-4 cards; transitional slides 0-1.
-- Cover every concept that matters for understanding or exams. A second, differently angled card for an important concept is fine (e.g. definition + why/how).
-- Skip one-off illustrative examples unless they teach an edge case or exception. Skip raw data tables unless the slide states a takeaway; then card the takeaway.
+NEVER MAKE A CARD FROM
+Title, agenda, section divider, "Questions?"/"Thank you", logistics (deadlines, grading, contacts), acknowledgments, citation-only slides, image credits, pure restatements, decorative images, one-off illustrative examples (unless they teach an edge case or exception), raw data tables without a stated takeaway (then card the takeaway with enough data to make sense).
 
 STRICT RULES
-- Only use facts stated or shown on the slides. No outside knowledge, no "helpful" additions.
-- If a slide is illegible or ambiguous, skip it rather than guess.
-- Describe diagrams by the relationship they show, in text.
-- Tags: hierarchical with "::", reuse the same tag stems across cards (e.g. finance::npv), 2-3 levels max, no spaces.`;
+- No hallucination: every fact on every card must be stated or shown on the slides. No outside knowledge, no textbook definitions, no "helpful" additions, even if true.
+- If a page is illegible, cut off or ambiguous (undefined abbreviation, unreadable chart labels), skip it rather than guess.
+- Tags: hierarchical with "::", same language as the slides, reuse the same stems across cards (e.g. finance::npv), 2-3 levels max, no spaces.
+
+SELF-CHECK BEFORE ANSWERING
+1) Card count within the range above? 2) Pick five cards: is any one just a shard of a bigger idea (e.g. "first step of X")? Merge it. 3) Is every important concept covered? 4) No card from agenda/logistics/filler pages? 5) Every front self-contained and short? 6) Every fact traceable to the slides? 7) Language and terminology match the slides? 8) Every card on one line, fields separated by |||, math only in \( \) or \[ \], page numbers relative to the attached PDF?
+Then output only the card lines.`;
 
 const $=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
 const h=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -104,6 +124,7 @@ if(!S||!S.subs||!S.subs.length)S={subs:[{id:uid(),name:'Subject 1',files:[],size
 if(!S.cur||!S.subs.some(s=>s.id===S.cur))S.cur=S.subs[0].id;
 const save=()=>{try{localStorage.ankipick=JSON.stringify(S)}catch(e){}};
 const sub=()=>S.subs.find(s=>s.id===S.cur);
+const P=()=>S.prompt||PROMPT;
 
 // PDF bytes live in IndexedDB so they survive reloads
 const idb=new Promise(r=>{try{const q=indexedDB.open('ankipick',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
@@ -133,8 +154,8 @@ const cnt=(s,k)=>{const n=s.cards.filter(c=>c.k===k).length;return n?'✓ '+n+' 
 function render(){
   $('#tabs').innerHTML=S.subs.map(s=>`<button class="tab${s.id===S.cur?' on':''}" data-t="${s.id}">${h(s.name)}</button>`).join('');
   const s=sub(),bs=batches(s);
-  $('#top').innerHTML=`
-  <div class="bar"><input type="text" id="nm" value="${h(s.name)}"><button id="delsub">Delete subject</button></div>
+  $('#setup').innerHTML=`
+  <div class="bar"><input type="text" id="nm" value="${h(s.name)}"><button id="delsub">Delete subject</button> <span class="mut">= Anki deck name (e.g. Uni::Math makes a subdeck)</span></div>
   <details open><summary>1 · Upload slides</summary>
     <p><label class="btn p" for="up">Add PDF(s)</label><input id="up" type="file" accept="application/pdf" multiple hidden> <span id="ups" class="mut"></span></p>
     ${s.files.map(f=>`<div class="fl">${h(f.name)} <span class="mut">· ${f.pages} slides</span> <button data-rm="${f.id}">✕</button></div>`).join('')}
@@ -142,7 +163,8 @@ function render(){
   </details>
   <details open><summary>2 · Batches</summary>
     <p class="mut">For each batch: copy the prompt, download the PDF, give both to your chatbot, then paste its answer into the box.</p>
-    ${bs.map((b,i)=>`<div class="bt" data-i="${i}"><b>${h(b.f.name)} · ${b.from}–${b.to}</b><button data-a="cp">Copy prompt</button><button data-a="pdf">Download PDF</button><textarea placeholder="Paste answer here"></textarea><span class="st">${cnt(s,b.k)}</span></div>`).join('')||'<p class="mut">Add a PDF first.</p>'}
+    <details><summary>Prompt (editable)</summary><textarea id="pr" style="width:100%;height:180px;font-size:12px;margin-top:8px">${h(P())}</textarea> <button id="rp">Reset prompt</button></details>
+    ${bs.map((b,i)=>`<div class="bt" data-i="${i}"><b>${h(b.f.name)} · ${b.from}–${b.to}</b><button class="p" data-a="both">Prompt + PDF</button><button data-a="cp">Prompt</button><button data-a="pdf">PDF</button><textarea placeholder="Paste answer here"></textarea><span class="st">${cnt(s,b.k)}</span></div>`).join('')||'<p class="mut">Add a PDF first.</p>'}
   </details>`;
   review();
 }
@@ -179,22 +201,22 @@ function parse(t,b){
   const o=[];let bad=0,max=b.to-b.from+1;
   t.replace(/```\w*/g,'').split('\n').forEach(l=>{
     l=l.trim();if(!l)return;
-    const p=l.split('|||').map(x=>x.trim()),n=parseInt(p[0]);
+    const p=l.split('|||').map(x=>x.trim().replace(/\\\"/g,'\"').replace(/<br\s*\/?>/gi,'\n')),n=parseInt(p[0].replace(/\D/g,''));
     if(p.length<3||!(n>=1&&n<=max)||!p[1]||!p[2]){bad++;return}
     o.push({id:uid(),k:b.k,fid:b.f.id,page:b.from+n-1,front:p[1],back:p[2],tag:p[3]||'',on:false});
   });
   return{o,bad};
 }
-async function copy(t,btn){
+async function copyText(t,btn){
   let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
   if(!ok){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove()}
   const o=btn.textContent;btn.textContent=ok?'Copied ✓':'Copy failed';setTimeout(()=>btn.textContent=o,1500);
 }
-function save2(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function save2(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 async function pdfPart(b,btn){
   const o=btn.textContent;btn.textContent='Working…';
   try{
-    const {PDFDocument}=PDFLib,src=await PDFDocument.load(await get(b.f.id)),out=await PDFDocument.create();
+    const {PDFDocument}=PDFLib,src=await PDFDocument.load(await get(b.f.id),{ignoreEncryption:true}),out=await PDFDocument.create();
     const pgs=await out.copyPages(src,Array.from({length:b.to-b.from+1},(_,i)=>b.from-1+i));
     pgs.forEach(p=>out.addPage(p));
     save2(new Blob([await out.save()],{type:'application/pdf'}),`${b.f.name}_${b.from}-${b.to}.pdf`);
@@ -202,21 +224,23 @@ async function pdfPart(b,btn){
   }catch(e){btn.textContent='Failed (re-add PDF?)';setTimeout(()=>btn.textContent=o,2500)}
 }
 
-const top=$('#top');
-top.addEventListener('click',async e=>{
+const setupEl=$('#setup');
+setupEl.addEventListener('click',async e=>{
   const t=e.target,s=sub();
   if(t.dataset.rm){const f=s.files.find(x=>x.id===t.dataset.rm);if(!f||!confirm('Remove "'+f.name+'" and its cards?'))return;
     s.files=s.files.filter(x=>x!==f);s.cards=s.cards.filter(c=>c.fid!==f.id);delete docs[f.id];del(f.id);save();render()}
+  else if(t.id==='rp'){S.prompt='';save();render()}
   else if(t.id==='delsub'){if(!confirm('Delete subject "'+s.name+'" with all its cards?'))return;
     s.files.forEach(f=>del(f.id));S.subs=S.subs.filter(x=>x!==s);
     if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',files:[],size:25,cards:[]});
     S.cur=S.subs[0].id;save();render()}
   else if(t.dataset.a){const b=batches(s)[+t.closest('.bt').dataset.i];
-    if(t.dataset.a==='cp')copy(PROMPT,t);else pdfPart(b,t)}
+    const a=t.dataset.a;if(a!=='pdf')copyText(P(),t);if(a!=='cp')pdfPart(b,a==='pdf'?t:{})}
 });
-top.addEventListener('change',async e=>{
+setupEl.addEventListener('change',async e=>{
   const t=e.target,s=sub();
-  if(t.id==='nm'){s.name=t.value.trim()||'Subject';save();render()}
+  if(t.id==='pr'){S.prompt=t.value.trim()===PROMPT.trim()?'':t.value;save()}
+  else if(t.id==='nm'){s.name=t.value.trim()||'Subject';save();render()}
   else if(t.id==='sz'){s.size=Math.max(5,Math.min(80,parseInt(t.value)||25));save();render()}
   else if(t.id==='up'){
     $('#ups').textContent='Loading…';
@@ -227,10 +251,10 @@ top.addEventListener('change',async e=>{
     save();render();
   }
 });
-top.addEventListener('input',e=>{
-  const t=e.target;if(t.tagName!=='TEXTAREA'||!t.value.includes('|||'))return;
+setupEl.addEventListener('input',e=>{
+  const t=e.target;if(t.tagName!=='TEXTAREA'||!t.closest('.bt')||t.value.length<10)return;
   const s=sub(),b=batches(s)[+t.closest('.bt').dataset.i],{o,bad}=parse(t.value,b);
-  if(!o.length){t.nextElementSibling.textContent='No valid lines found';return}
+  if(!o.length){t.nextElementSibling.textContent='No valid lines (need: slide ||| front ||| back ||| tag)';return}
   s.cards=s.cards.filter(c=>c.k!==b.k).concat(o);save();
   t.value='';t.nextElementSibling.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' lines skipped)':'');
   review();
@@ -242,12 +266,13 @@ const setAll=v=>{sub().cards.forEach(c=>c.on=v);save();review()};
 $('#all').onclick=()=>setAll(true);$('#none').onclick=()=>setAll(false);
 
 const esc=s=>s.trim().replace(/\|/g,'&#124;').replace(/<(?!br\s*\/?>)/gi,'&lt;').replace(/\r?\n/g,'<br>');
+const q=s=>'"'+esc(s).replace(/"/g,'""')+'"';
 $('#dl').onclick=()=>{
   const s=sub(),fi={};s.files.forEach((f,i)=>fi[f.id]=i);
   const sel=s.cards.filter(c=>c.on).sort((a,b)=>fi[a.fid]-fi[b.fid]||a.page-b.page);
   if(!sel.length)return;
-  const txt='#separator:Pipe\n#html:true\n#notetype:Basic\n#deck:'+s.name.replace(/\|/g,'')+'\n#tags column:3\n'+
-    sel.map(c=>esc(c.front)+'|'+esc(c.back)+'|'+c.tag.trim().replace(/\s+/g,'-').replace(/\|/g,'')).join('\n')+'\n';
+  const txt='#separator:Pipe\n#html:true\n#deck:'+s.name.replace(/\|/g,'')+'\n#tags column:3\n'+
+    sel.map(c=>q(c.front)+'|'+q(c.back)+'|'+c.tag.trim().replace(/\s+/g,'-').replace(/\|/g,'')).join('\n')+'\n';
   save2(new Blob([txt],{type:'text/plain'}),s.name.replace(/[^\w\-]+/g,'_')+'-anki.txt');
 };
 render();
