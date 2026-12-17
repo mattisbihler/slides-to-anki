@@ -7,6 +7,9 @@ import { AC, cardAnkiStatus, updateCardIndicator, refreshAllCardIndicators, upda
 const BATCH_COLORS=['#2f6fed','#1f7a38','#9a5b00','#8250df','#bf3989','#0969da','#1a7f37','#cf222e'];
 const batchColor=idx=>BATCH_COLORS[idx%BATCH_COLORS.length];
 
+// Remembers each PDF's slide aspect ratio so rebuilt canvases keep their height (prevents scroll jumps)
+const slideRatios={};
+
 // --- MathJax formula rendering & click-to-edit helpers ---
 function decodeMathHtml(raw){
   const tmp=document.createElement('div');
@@ -518,6 +521,8 @@ function cardEl(c,s=sub(),bs=batches(s)){
   k.checked=!!c.on;
   updateCardIndicator(d,c);
 
+  // "Soft selection": the clicked/focused card is the target for pasted screenshots and the slide buttons.
+  // Hovering only changes the background (CSS) and never changes the soft selection.
   if(getActiveCard()===c)d.classList.add('active');
   const setActive=()=>{
     setActiveCard(c);
@@ -526,7 +531,6 @@ function cardEl(c,s=sub(),bs=batches(s)){
   };
   d.addEventListener('focusin',setActive);
   d.addEventListener('click',setActive);
-  d.addEventListener('mouseenter',setActive);
 
   k.onchange=()=>{c.on=k.checked;d.classList.toggle('on',c.on);save();upd()};
 
@@ -560,6 +564,7 @@ function cardEl(c,s=sub(),bs=batches(s)){
 
   d.querySelector('[data-delcard]').onclick=()=>{
     removeCardImages(c);
+    if(getActiveCard()===c)setActiveCard(null);
     const s=sub();s.cards=s.cards.filter(x=>x.id!==c.id);
     save();review();
   };
@@ -682,10 +687,12 @@ function startSlideCrop(slEl,fid,page){
     if(!blob)return;
     const s=sub();
     const activeCard=getActiveCard();
-    let target=(activeCard&&activeCard.fid===fid)?activeCard:s.cards.find(c=>c.fid===fid&&cardPages(c)[0]===page);
+    // Goes to the soft-selected card (any slide); falls back to a card on this slide, then a new one
+    let target=(activeCard&&s.cards.includes(activeCard))?activeCard:s.cards.find(c=>c.fid===fid&&cardPages(c)[0]===page);
     if(!target){
       target={id:uid(),k:'manual',fid,page,pages:[page],front:'<b>Visual / Diagram</b>',back:'Explanation',tag:currentDeck().toLowerCase().replace(/[^a-z0-9:]+/g,'-'),on:true,imgs:[]};
       s.cards.push(target);
+      setActiveCard(target);
     }
     await addImageToCard(target,blob,'back');
     review();
@@ -734,7 +741,18 @@ function refCardsEl(refCards,s,hasOwnCards){
 }
 
 function review(){
-  const s=sub(),bs=batches(s),box=$('#rev'),only=$('#only').checked,m={},refs={};box.innerHTML='';
+  const s=sub(),bs=batches(s),box=$('#rev'),only=$('#only').checked,m={},refs={};
+
+  // Keep the page from jumping: remember scroll + slide ratios and lock the container height while rebuilding
+  const prevScrollY=window.scrollY;
+  box.querySelectorAll('.row').forEach(r=>{
+    const cv=r.querySelector('.sl canvas');
+    if(cv&&cv.style.aspectRatio)slideRatios[r.dataset.f]=cv.style.aspectRatio;
+  });
+  const prevH=box.offsetHeight;
+  if(prevH)box.style.minHeight=prevH+'px';
+
+  box.innerHTML='';
   s.cards.forEach(c=>{
     const anchor=cardPages(c)[0];
     (m[c.fid+':'+anchor]=m[c.fid+':'+anchor]||[]).push(c);
@@ -760,6 +778,7 @@ function review(){
         const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
         const pnLabel=multiFile?`#${g} (p.${p})`:String(p);
         r.innerHTML=`<div class="sl"><canvas></canvas><span class="pn">${pnLabel}</span><div class="sl-tools"><button type="button" data-addslide="1" title="Add whole slide image to selected card">+ Slide</button><button type="button" data-crop="1" title="Drag on slide to snip screenshot onto card">✂️ Snip</button><button type="button" data-addc="1" title="Add custom card for this slide">+ Card</button></div><div class="crop-box"></div></div><div class="cs"></div>`;
+        if(slideRatios[f.id])r.querySelector('.sl canvas').style.aspectRatio=slideRatios[f.id];
         const sl=r.querySelector('.sl'),col=r.querySelector('.cs');
         sl.querySelector('[data-addslide]').onclick=e=>addWholeSlideToCard(f.id,p,e.currentTarget);
         sl.querySelector('[data-crop]').onclick=()=>startSlideCrop(sl,f.id,p);
@@ -772,6 +791,14 @@ function review(){
       offset+=f.pages;
     });
   }
+
+  // Restore scroll, then release the height lock on the next frame
+  window.scrollTo(0,prevScrollY);
+  requestAnimationFrame(()=>{
+    box.style.minHeight='';
+    window.scrollTo(0,prevScrollY);
+  });
+
   upd();
   typesetMath(box);
 }

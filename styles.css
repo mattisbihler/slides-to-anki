@@ -1,5 +1,5 @@
-:root{--bg:#f6f5f1;--fg:#1c1c1a;--mut:#6b6b64;--sf:#fff;--bd:#d9d8d0;--ac:#2f6fed;--acb:#e6eeff;--err:#c93b3b;--ok:#1f7a38;--okb:#e6f6e9;--warn:#9a5b00;--warnb:#fff4db}
-@media (prefers-color-scheme:dark){:root{--bg:#151517;--fg:#ececea;--mut:#9a9a94;--sf:#1f1f22;--bd:#37373b;--ac:#6b9bff;--acb:#1f2c47;--err:#f07171;--ok:#56d364;--okb:#183320;--warn:#e3b341;--warnb:#362b14}}
+:root{--bg:#f6f5f1;--fg:#1c1c1a;--mut:#6b6b64;--sf:#fff;--bd:#d9d8d0;--ac:#2f6fed;--acb:#e6eeff;--acbh:#d6e3ff;--hov:#f1f0ea;--sel:#1c1c1a;--err:#c93b3b;--ok:#1f7a38;--okb:#e6f6e9;--warn:#9a5b00;--warnb:#fff4db}
+@media (prefers-color-scheme:dark){:root{--bg:#151517;--fg:#ececea;--mut:#9a9a94;--sf:#1f1f22;--bd:#37373b;--ac:#6b9bff;--acb:#1f2c47;--acbh:#273a5e;--hov:#2b2b30;--sel:#ffffff;--err:#f07171;--ok:#56d364;--okb:#183320;--warn:#e3b341;--warnb:#362b14}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:var(--sf);border-bottom:1px solid var(--bd);padding:8px 16px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -83,14 +83,21 @@ h3{margin:20px 0 6px;font-size:16px}
 .sl.cropping{cursor:crosshair}
 .sl.cropping canvas{outline:2px solid var(--ac)}
 .cs{display:grid;gap:10px;position:sticky;top:58px}
-.card{display:flex;gap:10px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px;transition:border-color .15s,background .15s}
+
+/* Card states:
+   hover        -> lighter/tinted background only
+   soft-select  -> .active: ring (white in dark mode, near-black in light mode); target for screenshots / slide buttons
+   checked      -> .on: blue border + blue tinted background (Anki export selection) */
+.card{display:flex;gap:10px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px;transition:border-color .15s,background .15s,box-shadow .15s;outline:none}
+.card:hover{background:var(--hov)}
 .card.on{border-color:var(--ac);background:var(--acb)}
-.card.active{box-shadow:0 0 0 2px var(--ac)}
+.card.on:hover{background:var(--acbh)}
+.card.active{box-shadow:0 0 0 2px var(--sel)}
 .card.in-anki{border-left:4px solid var(--ok)}
 .card.in-anki-front{border-left:4px solid var(--warn)}
 .card.drag{outline:2px dashed var(--ac);background:var(--acb)}
 .card.jump-flash{animation:jumpFlash 1.2s ease}
-@keyframes jumpFlash{0%{box-shadow:0 0 0 4px var(--ac)}100%{box-shadow:0 0 0 2px var(--ac)}}
+@keyframes jumpFlash{0%{box-shadow:0 0 0 5px var(--ac)}100%{box-shadow:0 0 0 2px var(--sel)}}
 .ref-cards{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px dashed var(--bd);border-radius:10px;background:var(--sf)}
 .ref-cards.has-cards{background:var(--bg);padding:7px 10px}
 .ref-lbl{font-size:12px;font-style:italic}
