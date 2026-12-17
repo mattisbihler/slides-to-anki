@@ -266,7 +266,6 @@ function renderSlideNavHtml(s,bs){
           <div class="s-top">
             <span class="s-num">#${g}</span>
             ${multiFile?`<span class="s-pdf">${h(mapped.f.name)}</span>`:''}
-            ${ovNeighbors.length?`<span class="badge ov-ctx" title="Included as overlap context for ${ovNeighbors.join(', ')}">Overlap: ${ovNeighbors.join(', ')}</span>`:''}
           </div>
           <div class="s-snip mut" data-snip-g="${g}">Loading text…</div>
         </div>
