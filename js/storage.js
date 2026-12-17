@@ -11,6 +11,86 @@ export const openPdf=async b=>{await wk;return pdfjsLib.getDocument({data:new Ui
 export const docs={};
 export const getDoc=id=>docs[id]||(docs[id]=get(id).then(b=>b?openPdf(b):null));
 
+export const NO_TEXT_PLACEHOLDER='[No extractable text / image-only slide]';
+export const textCache={};
+
+export function normalizeSlideText(raw){
+  if(!raw)return NO_TEXT_PLACEHOLDER;
+  const lines=String(raw).replace(/\u00a0/g,' ').split(/\r?\n/).map(l=>l.replace(/[ \t]+/g,' ').trim());
+  const cleaned=[];
+  let blankRun=0;
+  for(const l of lines){
+    if(!l){blankRun++;if(cleaned.length&&blankRun<=1)cleaned.push('')}
+    else{blankRun=0;cleaned.push(l)}
+  }
+  while(cleaned.length&&!cleaned[cleaned.length-1])cleaned.pop();
+  const res=cleaned.join('\n').trim();
+  return res||NO_TEXT_PLACEHOLDER;
+}
+
+export async function extractPageText(pg){
+  const tc=await pg.getTextContent();
+  let out='',lastY=null;
+  for(const it of (tc.items||[])){
+    const str=it.str||'';
+    const y=it.transform?it.transform[5]:null;
+    if(lastY!==null&&y!==null&&Math.abs(y-lastY)>2){
+      out+='\n';
+    }else if(out&&!out.endsWith('\n')&&!out.endsWith(' ')&&str&&!str.startsWith(' ')){
+      out+=' ';
+    }
+    out+=str;
+    if(it.hasEOL)out+='\n';
+    if(y!==null)lastY=y;
+  }
+  return normalizeSlideText(out);
+}
+
+export async function extractAndCacheFileTexts(fid,pdfDoc){
+  const texts=[];
+  for(let p=1;p<=pdfDoc.numPages;p++){
+    try{
+      const pg=await pdfDoc.getPage(p);
+      texts.push(await extractPageText(pg));
+    }catch(e){
+      texts.push(NO_TEXT_PLACEHOLDER);
+    }
+  }
+  await put('txt_'+fid,texts);
+  textCache[fid]=Promise.resolve(texts);
+  return texts;
+}
+
+export function getFileTexts(fid,expectedPages){
+  if(textCache[fid])return textCache[fid];
+  textCache[fid]=(async()=>{
+    const cached=await get('txt_'+fid);
+    if(Array.isArray(cached)&&(!expectedPages||cached.length===expectedPages))return cached;
+    const d=await getDoc(fid);
+    if(!d)return[];
+    return extractAndCacheFileTexts(fid,d);
+  })();
+  return textCache[fid];
+}
+
+export async function getTabTexts(s){
+  const perFile=await Promise.all((s.files||[]).map(f=>getFileTexts(f.id,f.pages)));
+  return perFile.flat();
+}
+
+export function firstNonEmptyLine(text){
+  if(!text||text===NO_TEXT_PLACEHOLDER)return '';
+  const line=String(text).split('\n').map(l=>l.trim()).find(Boolean);
+  return line||'';
+}
+
+export function removeFileStorage(fid){
+  delete docs[fid];
+  delete textCache[fid];
+  del(fid);
+  del('txt_'+fid);
+}
+
 export async function renderPageToCanvas(fid,p,cv,targetW){
   const d=await getDoc(fid);if(!d)return;
   const pg=await d.getPage(p);
@@ -63,13 +143,26 @@ export function removeCardImages(c){
   });
 }
 
-export async function pdfPart(b,btn){
+export async function pdfPart(b,s,btn){
   const o=btn.textContent;btn.textContent='Working…';
   try{
-    const {PDFDocument}=PDFLib,src=await PDFDocument.load(await get(b.f.id),{ignoreEncryption:true}),out=await PDFDocument.create();
-    const pgs=await out.copyPages(src,Array.from({length:b.to-b.from+1},(_,i)=>b.from-1+i));
-    pgs.forEach(p=>out.addPage(p));
-    save2(new Blob([await out.save()],{type:'application/pdf'}),`${b.f.name}_${b.from}-${b.to}.pdf`);
+    const {PDFDocument}=PDFLib,out=await PDFDocument.create();
+    let offset=0;
+    for(const f of (s.files||[])){
+      const fStart=offset+1,fEnd=offset+f.pages;
+      const segStart=Math.max(b.exportStart,fStart),segEnd=Math.min(b.exportEnd,fEnd);
+      if(segStart<=segEnd){
+        const buf=await get(f.id);
+        if(!buf)throw new Error('Missing PDF');
+        const src=await PDFDocument.load(buf,{ignoreEncryption:true});
+        const idxs=Array.from({length:segEnd-segStart+1},(_,i)=>(segStart-offset-1)+i);
+        const pgs=await out.copyPages(src,idxs);
+        pgs.forEach(p=>out.addPage(p));
+      }
+      offset=fEnd;
+    }
+    const baseName=s.files.length===1?s.files[0].name:((s.name||'deck').replace(/[^\w\-]+/g,'_')+'_batch'+b.index);
+    save2(new Blob([await out.save()],{type:'application/pdf'}),`${baseName}_slides_${b.exportStart}-${b.exportEnd}.pdf`);
     btn.textContent=o;
   }catch(e){btn.textContent='Failed (re-add PDF?)';setTimeout(()=>btn.textContent=o,2500)}
 }

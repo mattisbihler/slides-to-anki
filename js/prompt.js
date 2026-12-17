@@ -49,3 +49,59 @@ STRICT RULES
 SELF-CHECK BEFORE ANSWERING
 1) Are cards phrased naturally rather than copied word-for-word from bullets? 2) Are multi-slide topics combined into "slides": [a, b, ...] synthesis cards? 3) Is <b>bold</b> / structured HTML used cleanly to highlight key terms? 4) No fragmented micro-cards or filler slides? 5) Valid JSON array with doubled backslashes for MathJax (\\( \\)) and page numbers relative to the attached PDF?
 Then output only the JSON array.`;
+
+const fmtRange=(a,b,word)=>a===b?`${word} ${a}`:`${word}s ${a}–${b}`;
+
+export function buildBatchPrompt(b,slideTexts,basePrompt=PROMPT){
+  const tStartPdf=b.targetStart-b.exportStart+1;
+  const tEndPdf=b.targetEnd-b.exportStart+1;
+  const mapLines=[
+    `- Total pages in the attached PDF slice: ${b.slicePages}`
+  ];
+  if(b.hasLeadingOverlap){
+    const leadEndPdf=b.targetStart-b.exportStart;
+    mapLines.push(`- Leading overlap (context only): attached PDF ${fmtRange(1,leadEndPdf,'page')} -> Original ${fmtRange(b.exportStart,b.targetStart-1,'Slide')}`);
+  }
+  mapLines.push(`- Target slides (generate cards here): attached PDF ${fmtRange(tStartPdf,tEndPdf,'page')} -> Original ${fmtRange(b.targetStart,b.targetEnd,'Slide')}`);
+  if(b.hasTrailingOverlap){
+    mapLines.push(`- Trailing overlap (context only): attached PDF ${fmtRange(tEndPdf+1,b.slicePages,'page')} -> Original ${fmtRange(b.targetEnd+1,b.exportEnd,'Slide')}`);
+  }
+
+  const header=[
+    `BATCH IDENTITY`,
+    `Batch ${b.index} of ${b.totalBatches} · Target: Original ${fmtRange(b.targetStart,b.targetEnd,'Slide')} · Total deck: ${b.totalSlides} slides`,
+    ``,
+    `ATTACHED PDF PAGE MAPPING`,
+    ...mapLines,
+    ``,
+    `CARD GENERATION & CROSS-BORDER RULES`,
+    `- Generate cards covering the concepts in the target slides (Original ${fmtRange(b.targetStart,b.targetEnd,'Slide')}).`,
+    `- Use the overlap slides to complete concepts, formulas, definitions, worked examples, or proofs that cross batch boundaries without cutting them off.`,
+    `- Use the full-deck plain text below only for global context (terminology, abbreviations, notation, prerequisites, and avoiding premature cards for topics properly introduced in later batches).`,
+    `- Do NOT generate standalone cards purely from overlap slides or other batches; if a concept spans a border, emit the card only if it is completed/primarily anchored in the target range, and avoid duplicating cards that belong mainly in a neighboring batch.`,
+    `- Always record each card's ORIGINAL DECK SLIDE NUMBER (from the mapping above), NEVER the attached PDF's slice page number.`
+  ].join('\n');
+
+  const adaptedBase=String(basePrompt||PROMPT)
+    .replace(
+      /- slides = array of 1-based page numbers inside the attached PDF \(first page = 1\)\. Ignore slide numbers printed on the slides\./,
+      '- slides = array of 1-based ORIGINAL DECK slide numbers from the mapping above (NEVER the attached PDF\'s slice page numbers).'
+    )
+    .replace(
+      /page numbers relative to the attached PDF\?/,
+      'original deck slide numbers from the mapping above?'
+    );
+
+  const deckLines=['=== FULL DECK PLAIN TEXT (REFERENCE CONTEXT FOR ALL SLIDES) ==='];
+  for(let g=1;g<=b.totalSlides;g++){
+    const txt=(slideTexts&&slideTexts[g-1])||'[No extractable text / image-only slide]';
+    let tag='';
+    if(g>=b.targetStart&&g<=b.targetEnd)tag=' [TARGET]';
+    else if(g>=b.exportStart&&g<=b.exportEnd)tag=' [OVERLAP CONTEXT]';
+    deckLines.push('');
+    deckLines.push(`--- Slide ${g}${tag} ---`);
+    deckLines.push(txt);
+  }
+
+  return header+'\n\n'+adaptedBase+'\n\n'+deckLines.join('\n');
+}

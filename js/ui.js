@@ -1,8 +1,11 @@
-import { PROMPT } from './prompt.js';
-import { $, uid, h, todayStr, S, save, sub, currentDeck, P, getActiveCard, setActiveCard } from './state.js';
-import { sanitizeHtml, cardPages, formatSlideRange, batches, cnt, parse } from './cards.js';
-import { docs, put, del, openPdf, renderPageToCanvas, io, thumbIo, imgUrls, getImgUrl, addImageToCard, removeCardImages, pdfPart } from './storage.js';
+import { PROMPT, buildBatchPrompt } from './prompt.js';
+import { $, uid, h, todayStr, S, save, sub, currentDeck, P, getActiveCard, setActiveCard, toast } from './state.js';
+import { sanitizeHtml, cardPages, cardGlobalPages, formatSlideRange, totalDeckSlides, slideToFilePage, getBatchBreaks, normalizeBreaks, batches, isOverlapCard, cnt, parse } from './cards.js';
+import { docs, put, del, openPdf, renderPageToCanvas, io, thumbIo, imgUrls, getImgUrl, addImageToCard, removeCardImages, pdfPart, extractAndCacheFileTexts, getTabTexts, firstNonEmptyLine, removeFileStorage } from './storage.js';
 import { AC, cardAnkiStatus, updateCardIndicator, refreshAllCardIndicators, updateDeckMeta, renderAnkiUI, syncDeck } from './ankiconnect.js';
+
+const BATCH_COLORS=['#2f6fed','#1f7a38','#9a5b00','#8250df','#bf3989','#0969da','#1a7f37','#cf222e'];
+const batchColor=idx=>BATCH_COLORS[idx%BATCH_COLORS.length];
 
 function updateTabs(){
   const deckCounts={};
@@ -72,14 +75,98 @@ const submitNewSub=()=>{
   const rawName=$('#ns-name').value.trim();
   const deck=rawDeck||rawName||('Subject '+(S.subs.length+1));
   const name=rawName||uniqueTabName(deck);
-  const s={id:uid(),name,deck,files:[],size:25,cards:[]};
+  const s={id:uid(),name,deck,files:[],size:25,overlap:3,customBreaks:false,breaks:[],cards:[]};
   S.subs.push(s);S.cur=s.id;save();
   $('#ns-modal').classList.remove('open');
   render();
   if(S.anki.enabled&&AC.connected)syncDeck(deck);
 };
 
+function renderSlideNavHtml(s,bs){
+  const total=totalDeckSlides(s);
+  if(!total)return '';
+  const multiFile=s.files.length>1;
+  const parts=[];
+  bs.forEach((b,bi)=>{
+    const col=batchColor(bi);
+    const targetCount=b.targetEnd-b.targetStart+1;
+    const winTxt=b.exportStart===b.targetStart&&b.exportEnd===b.targetEnd
+      ?`Slides ${b.targetStart}–${b.targetEnd}`
+      :`Export: Slides ${b.exportStart}–${b.exportEnd}`;
+    if(bi===0){
+      parts.push(`<div class="batch-hdr locked" style="--bc:${col}">
+        <span class="b-dot"></span>
+        <div class="b-info">
+          <b>Batch ${b.index} of ${b.totalBatches}</b> · Slides ${b.targetStart}–${b.targetEnd} (${targetCount})
+          <span class="mut"> · ${winTxt}</span>
+        </div>
+        ${bs.length>1?`<label class="b-end-lbl mut" title="Quick-edit end slide of Batch ${b.index}">End <input type="number" class="brk-end" data-bi="0" min="1" max="${bs[1].targetEnd-1}" value="${b.targetEnd}"></label>`:''}
+      </div>`);
+    }else{
+      const prev=bs[bi-1];
+      const brkIdx=bi-1;
+      const canUp=prev.targetEnd>prev.targetStart;
+      const canDown=b.targetEnd>b.targetStart;
+      parts.push(`<div class="batch-div" draggable="true" data-bi="${brkIdx}" style="--bc:${col}" title="Drag border to move between slides">
+        <span class="drag-hdl" title="Drag to move border">⋮⋮</span>
+        <span class="b-dot"></span>
+        <div class="b-info">
+          <b>Batch ${b.index} of ${b.totalBatches}</b> · Slides ${b.targetStart}–${b.targetEnd} (${targetCount})
+          <span class="mut"> · ${winTxt}</span>
+        </div>
+        <div class="b-ctrls">
+          ${bs.length>bi+1?`<label class="b-end-lbl mut" title="Quick-edit end slide of Batch ${b.index}">End <input type="number" class="brk-end" data-bi="${bi}" min="${b.targetStart}" max="${bs[bi+1].targetEnd-1}" value="${b.targetEnd}"></label>`:''}
+          <button type="button" data-nudge="-1" data-bi="${brkIdx}" ${canUp?'':'disabled'} title="Move border up 1 slide (Batch ${prev.index} ends at ${prev.targetEnd-1})">▲</button>
+          <button type="button" data-nudge="1" data-bi="${brkIdx}" ${canDown?'':'disabled'} title="Move border down 1 slide (Batch ${prev.index} ends at ${prev.targetEnd+1})">▼</button>
+          <button type="button" data-merge="${brkIdx}" title="Merge Batch ${prev.index} and Batch ${b.index}">Merge</button>
+        </div>
+      </div>`);
+    }
+    for(let g=b.targetStart;g<=b.targetEnd;g++){
+      const mapped=slideToFilePage(s,g);
+      if(!mapped)continue;
+      const ovNeighbors=bs.filter(ob=>ob.index!==b.index&&g>=ob.exportStart&&g<=ob.exportEnd).map(ob=>'B'+ob.index);
+      parts.push(`<div class="s-item" data-g="${g}" data-f="${mapped.fid}" data-p="${mapped.page}" style="--bc:${col}">
+        <div class="s-thumb" data-f="${mapped.fid}" data-p="${mapped.page}" title="Click to preview Slide ${g}"><canvas></canvas></div>
+        <div class="s-meta">
+          <div class="s-top">
+            <span class="s-num">#${g}</span>
+            ${multiFile?`<span class="s-pdf">${h(mapped.f.name)}</span>`:''}
+            ${ovNeighbors.length?`<span class="badge ov-ctx" title="Included as overlap context for ${ovNeighbors.join(', ')}">Overlap: ${ovNeighbors.join(', ')}</span>`:''}
+          </div>
+          <div class="s-snip mut" data-snip-g="${g}">Loading text…</div>
+        </div>
+      </div>`);
+      if(g<b.targetEnd){
+        parts.push(`<div class="s-split" data-split="${g}" title="Insert batch break after Slide ${g}"><span>+ Split after Slide ${g}</span></div>`);
+      }
+    }
+  });
+  return parts.join('');
+}
+
+async function loadAndPopulateTexts(s){
+  if(!s.files.length)return;
+  const tabId=s.id;
+  const texts=await getTabTexts(s);
+  if(sub().id!==tabId)return;
+  document.querySelectorAll('#slide-nav .s-snip[data-snip-g]').forEach(el=>{
+    const g=+el.dataset.snipG;
+    const line=firstNonEmptyLine(texts[g-1]);
+    if(line){el.textContent=line;el.classList.remove('is-empty')}
+    else{el.textContent='[Image-only / no extractable text]';el.classList.add('is-empty')}
+  });
+  const statsEl=$('#deck-txt-stats');
+  if(statsEl){
+    const chars=texts.reduce((sum,t)=>sum+(t?t.length:0),0);
+    const tokens=Math.round(chars/4);
+    const warn=tokens>80000?` <span class="warn-pill">⚠ Very large context — check your LLM’s context window</span>`:'';
+    statsEl.innerHTML=`Full-deck context: <b>${chars.toLocaleString()}</b> chars (~<b>${tokens.toLocaleString()}</b> tokens)${warn}`;
+  }
+}
+
 export function render(){
+  const prevNavScroll=$('#slide-nav')?.scrollTop||0;
   updateTabs();
   const s=sub(),bs=batches(s);
   $('#setup').innerHTML=`
@@ -93,26 +180,66 @@ export function render(){
   <details open><summary>1 · Upload slides</summary>
     <p><label class="btn p" for="up">Add PDF(s)</label><input id="up" type="file" accept="application/pdf" multiple hidden> <span id="ups" class="mut"></span></p>
     ${s.files.map(f=>`<div class="fl">${h(f.name)} <span class="mut">· ${f.pages} slides</span> <button data-rm="${f.id}">✕</button></div>`).join('')}
-    <p class="mut">Slides per batch <input type="number" id="sz" min="5" max="80" value="${s.size}" style="width:70px"> (20–30 works well)</p>
+    <div class="batch-cfg mut">
+      <label>Slides per batch <input type="number" id="sz" min="5" max="80" value="${s.size}" style="width:68px"></label>
+      <label>Overlap slides <input type="number" id="ov" min="0" max="20" value="${s.overlap}" style="width:62px"></label>
+      <span>${s.customBreaks?'(Custom chapter borders active — changing batch size preserves them)':'(25 slides + 3 overlap works well)'}</span>
+    </div>
   </details>
-  <details open><summary>2 · Batches</summary>
-    <p class="mut">For each batch: copy the prompt, download the PDF, give both to your chatbot, then paste its answer into the box.</p>
-    <details><summary>Prompt (editable)</summary><textarea id="pr" style="width:100%;height:190px;font-size:12px;margin-top:8px">${h(P())}</textarea> <button id="rp">Reset prompt</button></details>
-    ${bs.map((b,i)=>`<div class="bt" data-i="${i}"><b>${h(b.f.name)} · ${b.from}–${b.to}</b><button class="p" data-a="both">Prompt + PDF</button><button data-a="cp">Prompt</button><button data-a="pdf">PDF</button><textarea placeholder="Paste JSON answer here"></textarea><span class="st">${cnt(s,b.k)}</span></div>`).join('')||'<p class="mut">Add a PDF first.</p>'}
+  <details open><summary>2 · Batches &amp; chapter borders</summary>
+    <div class="batch-bar">
+      <span id="deck-txt-stats" class="mut">${s.files.length?'Extracting slide text…':'Add a PDF to extract full-deck text.'}</span>
+      <button type="button" id="reset-borders" ${s.files.length?'':'disabled'} title="Reset all batch boundaries to equal chunks of ${s.size} slides">Reset borders to equal batches</button>
+    </div>
+    <details><summary>Base prompt template (editable)</summary><textarea id="pr" style="width:100%;height:190px;font-size:12px;margin-top:8px">${h(P())}</textarea> <button id="rp">Reset prompt</button></details>
+    ${bs.length?`
+    <div class="batch-layout">
+      <div id="slide-nav" class="slide-nav">${renderSlideNavHtml(s,bs)}</div>
+      <div class="batch-list">
+        <p class="mut" style="margin:0 0 8px">For each batch: copy its individualized prompt, download its PDF slice (with overlap), give both to your LLM, then paste the JSON answer.</p>
+        ${bs.map((b,i)=>`<div class="bt" data-i="${i}" style="--bc:${batchColor(i)}">
+          <div class="bt-hdr">
+            <b>Batch ${b.index} of ${b.totalBatches} · Slides ${b.targetStart}–${b.targetEnd}</b>
+            <span class="mut bt-win">PDF slice: Slides ${b.exportStart}–${b.exportEnd} (${b.slicePages}p)</span>
+          </div>
+          <div class="bt-acts">
+            <button class="p" data-a="both">Prompt + PDF</button>
+            <button data-a="preview">Preview prompt</button>
+            <button data-a="cp">Prompt</button>
+            <button data-a="pdf">PDF</button>
+            <span class="st">${cnt(s,b)}</span>
+          </div>
+          <textarea placeholder="Paste JSON answer here"></textarea>
+        </div>`).join('')}
+      </div>
+    </div>`:'<p class="mut">Add a PDF first.</p>'}
   </details>`;
+
+  const nav=$('#slide-nav');
+  if(nav){
+    nav.scrollTop=prevNavScroll;
+    nav.querySelectorAll('.s-thumb').forEach(th=>thumbIo.observe(th));
+  }
   renderAnkiUI();
   review();
+  loadAndPopulateTexts(s);
   if(S.anki.enabled&&AC.connected)syncDeck(currentDeck());
 }
 
-function cardEl(c){
-  const pages=cardPages(c),isMulti=pages.length>1;
-  const d=document.createElement('div');d.className='card'+(c.on?' on':'');d.tabIndex=0;d.dataset.cid=c.id;
+function cardEl(c,s=sub(),bs=batches(s)){
+  const gPages=cardGlobalPages(s,c),isMulti=gPages.length>1;
+  const overlap=isOverlapCard(s,c,bs);
+  const thumbItems=gPages.map(g=>{
+    const m=slideToFilePage(s,g);
+    return m?`<div class="ms-thumb" data-f="${m.fid}" data-p="${m.page}" data-g="${g}" title="View slide ${g}"><canvas></canvas><span>${g}</span></div>`:'';
+  }).join('');
+  const d=document.createElement('div');d.className='card'+(c.on?' on':'')+(overlap?' is-overlap':'');d.tabIndex=0;d.dataset.cid=c.id;
   d.innerHTML=`
     <input type="checkbox">
     <div class="tx">
       <div class="ctop">
-        <span class="badge${isMulti?' multi':''}">${formatSlideRange(pages)}</span>
+        <span class="badge${isMulti?' multi':''}">${formatSlideRange(gPages)}</span>
+        ${overlap?'<span class="badge overlap" title="Returned from an overlap context slide — unchecked by default">Overlap</span>':''}
         <span class="badge anki-ind" style="display:none"></span>
         <div class="ctools">
           <button type="button" data-fmt="bold" title="Bold (Ctrl+B)"><b>B</b></button>
@@ -125,7 +252,7 @@ function cardEl(c){
       <div class="f" contenteditable="true" data-ph="Front"></div>
       <div class="b" contenteditable="true" data-ph="Back"></div>
       <div class="imgs"></div>
-      ${isMulti?`<div class="ms-strip">${pages.map(p=>`<div class="ms-thumb" data-f="${c.fid}" data-p="${p}" title="View slide ${p}"><canvas></canvas><span>${p}</span></div>`).join('')}</div>`:''}
+      ${isMulti&&thumbItems?`<div class="ms-strip">${thumbItems}</div>`:''}
       <div class="t"></div>
     </div>`;
 
@@ -256,7 +383,7 @@ function startSlideCrop(slEl,fid,page){
 }
 
 function review(){
-  const s=sub(),box=$('#rev'),only=$('#only').checked,m={};box.innerHTML='';
+  const s=sub(),bs=batches(s),box=$('#rev'),only=$('#only').checked,m={};box.innerHTML='';
   s.cards.forEach(c=>{
     const anchor=cardPages(c)[0];
     (m[c.fid+':'+anchor]=m[c.fid+':'+anchor]||[]).push(c);
@@ -266,19 +393,24 @@ function review(){
   }else if(!s.cards.length&&only){
     box.innerHTML='<p class="mut">Paste your chatbot’s JSON answer above (or uncheck "only slides with cards" to add manual cards & screenshots).</p>';
   }else{
+    let offset=0;
+    const multiFile=s.files.length>1;
     s.files.forEach(f=>{
       const hd=document.createElement('h3');hd.textContent=f.name;box.append(hd);
       for(let p=1;p<=f.pages;p++){
-        const cs=m[f.id+':'+p]||[];if(only&&!cs.length)continue;
+        const g=offset+p;
+        const cs=m[f.id+':'+p]||[];if(only&&!cs.length){continue}
         const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
-        r.innerHTML=`<div class="sl"><canvas></canvas><span class="pn">${p}</span><div class="sl-tools"><button type="button" data-crop="1" title="Drag on slide to snip screenshot onto card">✂️ Snip</button><button type="button" data-addc="1" title="Add custom card for this slide">+ Card</button></div><div class="crop-box"></div></div><div class="cs"></div>`;
+        const pnLabel=multiFile?`#${g} (p.${p})`:String(p);
+        r.innerHTML=`<div class="sl"><canvas></canvas><span class="pn">${pnLabel}</span><div class="sl-tools"><button type="button" data-crop="1" title="Drag on slide to snip screenshot onto card">✂️ Snip</button><button type="button" data-addc="1" title="Add custom card for this slide">+ Card</button></div><div class="crop-box"></div></div><div class="cs"></div>`;
         const sl=r.querySelector('.sl'),col=r.querySelector('.cs');
         sl.querySelector('[data-crop]').onclick=()=>startSlideCrop(sl,f.id,p);
         sl.querySelector('[data-addc]').onclick=()=>addManualCard(f.id,p);
-        cs.forEach(c=>col.append(cardEl(c)));
+        cs.forEach(c=>col.append(cardEl(c,s,bs)));
         if(!cs.length)col.innerHTML='<span class="mut"><i>No cards for this slide</i></span>';
         box.append(r);io.observe(r);
       }
+      offset+=f.pages;
     });
   }
   upd();
@@ -363,21 +495,154 @@ export function initUIListeners(){
 
   const setupEl=$('#setup');
   let deckSyncTimer=null;
+  let dragBreakIdx=null;
+
+  const hasPastedInRange=(s,start,end)=>s.cards.some(c=>{
+    if(c.k==='manual')return false;
+    const g=cardGlobalPages(s,c)[0];
+    return g>=start&&g<=end;
+  });
+
+  const applyCustomBreaks=(s,newBreaks)=>{
+    const total=totalDeckSlides(s);
+    s.breaks=normalizeBreaks(newBreaks,total);
+    s.customBreaks=true;
+    save();render();
+  };
+
   setupEl.addEventListener('click',async e=>{
     const t=e.target,s=sub();
-    if(t.dataset.rm){const f=s.files.find(x=>x.id===t.dataset.rm);if(!f||!confirm('Remove "'+f.name+'" and its cards?'))return;
+    const thumbEl=t.closest('.s-thumb');
+    const splitEl=t.closest('[data-split]');
+    if(t.dataset.rm){
+      const f=s.files.find(x=>x.id===t.dataset.rm);if(!f||!confirm('Remove "'+f.name+'" and its cards?'))return;
       s.cards.filter(c=>c.fid===f.id).forEach(removeCardImages);
-      s.files=s.files.filter(x=>x!==f);s.cards=s.cards.filter(c=>c.fid!==f.id);delete docs[f.id];del(f.id);save();render()}
+      s.files=s.files.filter(x=>x!==f);s.cards=s.cards.filter(c=>c.fid!==f.id);
+      removeFileStorage(f.id);
+      s.breaks=normalizeBreaks(s.breaks,totalDeckSlides(s));
+      save();render();
+    }
     else if(t.id==='rp'){S.prompt='';save();render()}
     else if(t.id==='dupday'){openNewSubModal(currentDeck(),uniqueTabName(currentDeck()))}
-    else if(t.id==='delsub'){if(!confirm('Delete tab "'+s.name+'" with its PDFs and cards? (Your Anki deck is untouched.)'))return;
+    else if(t.id==='delsub'){
+      if(!confirm('Delete tab "'+s.name+'" with its PDFs and cards? (Your Anki deck is untouched.)'))return;
       s.cards.forEach(removeCardImages);
-      s.files.forEach(f=>del(f.id));S.subs=S.subs.filter(x=>x!==s);
-      if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',deck:'Subject 1',files:[],size:25,cards:[]});
-      S.cur=S.subs[0].id;save();render()}
-    else if(t.dataset.a){const b=batches(s)[+t.closest('.bt').dataset.i];
-      const a=t.dataset.a;if(a!=='pdf')copyText(P(),t);if(a!=='cp')pdfPart(b,a==='pdf'?t:{})}
+      s.files.forEach(f=>removeFileStorage(f.id));S.subs=S.subs.filter(x=>x!==s);
+      if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',deck:'Subject 1',files:[],size:25,overlap:3,customBreaks:false,breaks:[],cards:[]});
+      S.cur=S.subs[0].id;save();render();
+    }
+    else if(t.id==='reset-borders'){
+      const hasPasted=s.cards.some(c=>c.k!=='manual');
+      if((s.customBreaks||hasPasted)&&!confirm('Reset all batch borders to equal batches of '+s.size+' slides?'+(hasPasted?' Existing pasted cards will remain attached to their original slides.':'')))return;
+      s.customBreaks=false;s.breaks=[];save();render();
+      toast('Batch borders reset to equal batches of '+s.size+' slides.','ok');
+    }
+    else if(t.dataset.nudge){
+      const bi=+t.dataset.bi,delta=+t.dataset.nudge;
+      const total=totalDeckSlides(s);
+      const brks=getBatchBreaks(s).slice();
+      const prevEnd=bi>0?brks[bi-1]:0;
+      const nextEnd=bi+1<brks.length?brks[bi+1]:total;
+      const nextVal=brks[bi]+delta;
+      if(nextVal<=prevEnd||nextVal>=nextEnd)return;
+      brks[bi]=nextVal;
+      applyCustomBreaks(s,brks);
+    }
+    else if(t.dataset.merge!=null){
+      const bi=+t.dataset.merge;
+      const bs=batches(s),b1=bs[bi],b2=bs[bi+1];
+      if(!b1||!b2)return;
+      if((hasPastedInRange(s,b1.targetStart,b1.targetEnd)||hasPastedInRange(s,b2.targetStart,b2.targetEnd))&&!confirm(`Batch ${b1.index} or Batch ${b2.index} already has pasted cards. Merging will keep existing cards attached to their original slides. Continue?`))return;
+      const brks=getBatchBreaks(s).slice();
+      brks.splice(bi,1);
+      applyCustomBreaks(s,brks);
+    }
+    else if(splitEl){
+      const g=+splitEl.dataset.split;
+      const bs=batches(s);
+      const b=bs.find(x=>g>=x.targetStart&&g<x.targetEnd);
+      if(!b)return;
+      if(hasPastedInRange(s,b.targetStart,b.targetEnd)&&!confirm(`Batch ${b.index} already has pasted cards. Splitting it after Slide ${g} will keep existing cards attached to their original slides. Continue?`))return;
+      const brks=getBatchBreaks(s).slice();
+      brks.push(g);
+      applyCustomBreaks(s,brks);
+    }
+    else if(thumbEl){
+      const cv=document.createElement('canvas');
+      await renderPageToCanvas(thumbEl.dataset.f,+thumbEl.dataset.p,cv,1100);
+      const item=thumbEl.closest('.s-item');
+      openModal(cv,'Slide '+(item?item.dataset.g:thumbEl.dataset.p));
+    }
+    else if(t.dataset.a){
+      const b=batches(s)[+t.closest('.bt').dataset.i];
+      const a=t.dataset.a;
+      if(a==='pdf'){pdfPart(b,s,t);return}
+      const orig=t.textContent;
+      if(a!=='preview')t.textContent='Preparing…';
+      try{
+        const texts=await getTabTexts(s);
+        const fullPrompt=buildBatchPrompt(b,texts,P());
+        if(a==='preview'){
+          const wrap=document.createElement('div');wrap.className='pr-prev';
+          const tok=Math.round(fullPrompt.length/4);
+          wrap.innerHTML=`<div class="pr-prev-bar"><b>Batch ${b.index} of ${b.totalBatches} · Slides ${b.targetStart}–${b.targetEnd}</b> <span class="mut">${fullPrompt.length.toLocaleString()} chars (~${tok.toLocaleString()} tokens)</span> <button type="button" class="p">Copy prompt</button></div><textarea readonly></textarea>`;
+          wrap.querySelector('textarea').value=fullPrompt;
+          const cpBtn=wrap.querySelector('button');
+          cpBtn.onclick=()=>copyText(fullPrompt,cpBtn);
+          openModal(wrap,`Batch ${b.index} Prompt Preview`);
+        }else{
+          t.textContent=orig;
+          await copyText(fullPrompt,t);
+          if(a==='both')pdfPart(b,s,{});
+        }
+      }catch(err){
+        t.textContent=orig;
+        toast('Could not prepare prompt: '+(err&&err.message?err.message:err),'err');
+      }
+    }
   });
+
+  setupEl.addEventListener('dragstart',e=>{
+    const div=e.target.closest('.batch-div');
+    if(!div)return;
+    dragBreakIdx=+div.dataset.bi;
+    div.classList.add('dragging');
+    e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain',String(dragBreakIdx));
+  });
+  setupEl.addEventListener('dragend',()=>{
+    dragBreakIdx=null;
+    setupEl.querySelectorAll('.dragging,.drop-after').forEach(el=>el.classList.remove('dragging','drop-after'));
+  });
+  setupEl.addEventListener('dragover',e=>{
+    if(dragBreakIdx===null)return;
+    const item=e.target.closest('.s-item');
+    if(!item)return;
+    const s=sub(),total=totalDeckSlides(s),brks=getBatchBreaks(s);
+    const minBreak=(dragBreakIdx>0?brks[dragBreakIdx-1]:0)+1;
+    const maxBreak=(dragBreakIdx+1<brks.length?brks[dragBreakIdx+1]:total)-1;
+    const g=+item.dataset.g;
+    if(g<minBreak||g>maxBreak)return;
+    e.preventDefault();
+    setupEl.querySelectorAll('.drop-after').forEach(el=>{if(el!==item)el.classList.remove('drop-after')});
+    item.classList.add('drop-after');
+  });
+  setupEl.addEventListener('drop',e=>{
+    if(dragBreakIdx===null)return;
+    const item=e.target.closest('.s-item');
+    if(!item)return;
+    e.preventDefault();
+    const s=sub(),total=totalDeckSlides(s),brks=getBatchBreaks(s).slice();
+    const minBreak=(dragBreakIdx>0?brks[dragBreakIdx-1]:0)+1;
+    const maxBreak=(dragBreakIdx+1<brks.length?brks[dragBreakIdx+1]:total)-1;
+    const g=Math.max(minBreak,Math.min(maxBreak,+item.dataset.g));
+    const bi=+e.dataTransfer.getData('text/plain');
+    dragBreakIdx=null;
+    if(Number.isFinite(bi)&&bi>=0&&bi<brks.length&&brks[bi]!==g){
+      brks[bi]=g;applyCustomBreaks(s,brks);
+    }
+  });
+
   setupEl.addEventListener('change',async e=>{
     const t=e.target,s=sub();
     if(t.id==='pr'){S.prompt=t.value.trim()===PROMPT.trim()?'':t.value;save()}
@@ -388,12 +653,33 @@ export function initUIListeners(){
       save();updateTabs();updateDeckMeta();refreshAllCardIndicators();upd();
       if(S.anki.enabled&&AC.connected)syncDeck(currentDeck());
     }
-    else if(t.id==='sz'){s.size=Math.max(5,Math.min(80,parseInt(t.value)||25));save();render()}
+    else if(t.id==='sz'){
+      s.size=Math.max(5,Math.min(80,parseInt(t.value,10)||25));
+      save();render();
+      if(s.customBreaks)toast('Default batch size updated; custom chapter borders preserved.');
+    }
+    else if(t.id==='ov'){
+      const v=parseInt(t.value,10);
+      s.overlap=Number.isFinite(v)&&v>=0?Math.min(20,v):3;
+      save();render();
+    }
+    else if(t.classList.contains('brk-end')){
+      const bi=+t.dataset.bi;
+      const total=totalDeckSlides(s),brks=getBatchBreaks(s).slice();
+      const minEnd=(bi>0?brks[bi-1]:0)+1;
+      const maxEnd=(bi+1<brks.length?brks[bi+1]:total)-1;
+      const v=parseInt(t.value,10);
+      if(!Number.isFinite(v)){t.value=brks[bi];return}
+      brks[bi]=Math.max(minEnd,Math.min(maxEnd,v));
+      applyCustomBreaks(s,brks);
+    }
     else if(t.id==='up'){
-      $('#ups').textContent='Loading…';
+      $('#ups').textContent='Loading PDFs & extracting text…';
       try{for(const f of t.files){
         const b=await f.arrayBuffer(),id=uid(),d=await openPdf(b);
-        await put(id,b);s.files.push({id,name:f.name.replace(/\.pdf$/i,''),pages:d.numPages});
+        await put(id,b);
+        await extractAndCacheFileTexts(id,d);
+        s.files.push({id,name:f.name.replace(/\.pdf$/i,''),pages:d.numPages});
       }}catch(x){$('#ups').textContent='Could not read a PDF.';return}
       save();render();
     }
@@ -408,11 +694,11 @@ export function initUIListeners(){
       return;
     }
     if(t.tagName!=='TEXTAREA'||!t.closest('.bt')||t.value.length<10)return;
-    const s=sub(),b=batches(s)[+t.closest('.bt').dataset.i],{o,bad}=parse(t.value,b);
-    if(!o.length){t.nextElementSibling.textContent='No valid cards found (expected a JSON array)';return}
+    const s=sub(),btEl=t.closest('.bt'),b=batches(s)[+btEl.dataset.i],stEl=btEl.querySelector('.st'),{o,bad}=parse(t.value,b,s);
+    if(!o.length){stEl.textContent='No valid cards found (expected a JSON array)';return}
     s.cards.filter(c=>c.k===b.k).forEach(removeCardImages);
     s.cards=s.cards.filter(c=>c.k!==b.k).concat(o);save();
-    t.value='';t.nextElementSibling.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' skipped)':'');
+    t.value='';stEl.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' skipped)':'');
     review();
   });
 
