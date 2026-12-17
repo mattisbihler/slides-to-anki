@@ -1,4 +1,4 @@
-import { PROMPT, buildBatchPrompt } from './prompt.js';
+import { PROMPT, PROMPT_CARD_TYPES, PROMPT_FOCUS_LEVELS, PROMPT_LENGTHS, PROMPT_QUANTITIES, PROMPT_FRONT_STYLES, defaultPromptCfg, normalizePromptCfg, buildBasePrompt, buildBatchPrompt } from './prompt.js';
 import { $, uid, h, todayStr, S, save, sub, currentDeck, P, getActiveCard, setActiveCard, toast } from './state.js';
 import { sanitizeHtml, cardPages, cardGlobalPages, formatSlideRange, totalDeckSlides, slideToFilePage, getBatchBreaks, normalizeBreaks, batches, isOverlapCard, cnt, parse, stripHtml } from './cards.js';
 import { docs, put, del, openPdf, renderPageToCanvas, io, thumbIo, imgUrls, getImgUrl, addImageToCard, removeCardImages, pdfPart, extractAndCacheFileTexts, getTabTexts, firstNonEmptyLine, removeFileStorage } from './storage.js';
@@ -75,7 +75,9 @@ const submitNewSub=()=>{
   const rawName=$('#ns-name').value.trim();
   const deck=rawDeck||rawName||('Subject '+(S.subs.length+1));
   const name=rawName||uniqueTabName(deck);
-  const s={id:uid(),name,deck,files:[],size:25,overlap:3,customBreaks:false,breaks:[],cards:[]};
+  const donor=S.subs.find(x=>(x.deck||x.name||'').trim()===deck);
+  const promptCfg=normalizePromptCfg(donor?.promptCfg);
+  const s={id:uid(),name,deck,files:[],size:25,overlap:3,customBreaks:false,breaks:[],promptCfg,cards:[]};
   S.subs.push(s);S.cur=s.id;save();
   $('#ns-modal').classList.remove('open');
   render();
@@ -166,8 +168,130 @@ async function loadAndPopulateTexts(s){
   }
 }
 
+const PROMPT_PRESETS=[
+  {label:'No formulas (given in exam)',text:'No formulas to learn because formulas are given in the exam.'},
+  {label:'Focus on exam mechanisms',text:'Focus on underlying mechanisms, cause-and-effect, and exam-relevant distinctions.'},
+  {label:'Skip code syntax',text:'Skip exact code syntax and boilerplate; focus on concepts, architecture, and trade-offs.'},
+  {label:'Clinical / real-world focus',text:'Emphasize clinical presentations, practical applications, and real-world examples.'}
+];
+
+function renderPromptSummaryHtml(s){
+  if(S.prompt)return '<span class="pcfg-pill warn">Raw template active</span>';
+  const cfg=normalizePromptCfg(s.promptCfg);
+  const len=PROMPT_LENGTHS.find(x=>x.id===cfg.length)?.label||'Concise';
+  const foc=PROMPT_FOCUS_LEVELS.find(x=>x.id===cfg.focus)?.label||'Mostly concepts';
+  const qty=PROMPT_QUANTITIES.find(x=>x.id===cfg.quantity)?.label||'Standard';
+  const typeCount=PROMPT_CARD_TYPES.filter(t=>cfg.types[t.id]).length;
+  const pills=[
+    `<span class="pcfg-pill">${h(len)}</span>`,
+    `<span class="pcfg-pill">${h(foc)}</span>`,
+    `<span class="pcfg-pill">${h(qty)}</span>`,
+    `<span class="pcfg-pill">${typeCount}/${PROMPT_CARD_TYPES.length} types</span>`
+  ];
+  if(cfg.recallOnly)pills.push('<span class="pcfg-pill on">Must-know recall</span>');
+  if(cfg.custom.trim())pills.push('<span class="pcfg-pill on">Custom note</span>');
+  return pills.join('');
+}
+
+function renderPromptCfgHtml(s){
+  const cfg=normalizePromptCfg(s.promptCfg);
+  const rawActive=Boolean(S.prompt);
+  const seg=(group,items,cur)=>`<div class="seg" role="group" data-pcg="${group}">${items.map(it=>`<button type="button" class="seg-btn${it.id===cur?' on':''}" data-pcg="${group}" data-pcv="${it.id}">${h(it.label)}</button>`).join('')}</div>`;
+  return `
+  <details open id="pcfg-box" class="pcfg-box">
+    <summary><span>Prompt &amp; card style</span><span id="pcfg-sum" class="pcfg-sum">${renderPromptSummaryHtml(s)}</span></summary>
+    <div class="pcfg-body${rawActive?' is-paused':''}">
+      ${rawActive?`<div class="pcfg-raw-banner"><span>Custom raw prompt template is active — guided settings below are paused.</span><button type="button" id="rp-top">Use guided settings</button></div>`:''}
+      <div class="pcfg-custom">
+        <label class="pcfg-lbl" for="pc-custom">Custom instructions for this subject <span class="mut">(optional — highest priority)</span></label>
+        <textarea id="pc-custom" rows="2" placeholder='e.g. "No formulas to learn because formulas are given in the exam. Focus on clinical applications."'>${h(cfg.custom)}</textarea>
+        <div class="preset-row">
+          <span class="mut">Quick add:</span>
+          ${PROMPT_PRESETS.map((p,i)=>{
+            const active=cfg.custom.includes(p.text);
+            return `<button type="button" class="preset-chip${active?' on':''}" data-preset="${i}">${active?'✓ ':'+ '}${h(p.label)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="pcfg-grid">
+        <div class="pcfg-field pcfg-wide">
+          <span class="pcfg-lbl">Scope <span class="mut">(singular facts ↔ overall concepts)</span></span>
+          ${seg('focus',PROMPT_FOCUS_LEVELS,cfg.focus)}
+        </div>
+        <div class="pcfg-field">
+          <span class="pcfg-lbl">Card length</span>
+          ${seg('length',PROMPT_LENGTHS,cfg.length)}
+        </div>
+        <div class="pcfg-field">
+          <span class="pcfg-lbl">Card quantity</span>
+          ${seg('quantity',PROMPT_QUANTITIES,cfg.quantity)}
+        </div>
+        <div class="pcfg-field">
+          <span class="pcfg-lbl">Front style</span>
+          ${seg('frontStyle',PROMPT_FRONT_STYLES,cfg.frontStyle)}
+        </div>
+      </div>
+      <div class="pcfg-row">
+        <label class="recall-toggle${cfg.recallOnly?' on':''}" title="Skip background fluff, trivia, and lookup details — only generate cards for facts/concepts you must know from the top of your head">
+          <input type="checkbox" id="pc-recall"${cfg.recallOnly?' checked':''}>
+          <span><b>Top-of-head recall only</b> <span class="mut">— skip trivia, fluff &amp; lookup details</span></span>
+        </label>
+      </div>
+      <div class="pcfg-field">
+        <span class="pcfg-lbl">Card types to generate</span>
+        <div class="type-pills">
+          ${PROMPT_CARD_TYPES.map(t=>{
+            const on=Boolean(cfg.types[t.id]);
+            return `<button type="button" class="type-pill${on?' on':''}" data-ptype="${t.id}" title="${h(t.desc)}" aria-pressed="${on}">${on?'✓ ':''}${h(t.label)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="pcfg-foot">
+        <button type="button" id="pc-reset">Reset settings</button>
+        <details class="raw-pr"><summary class="mut">Advanced: Raw prompt template (editable)</summary>
+          <textarea id="pr" style="width:100%;height:190px;font-size:12px;margin-top:8px">${h(P(s))}</textarea>
+          <button type="button" id="rp" style="margin-top:6px">Reset raw template</button>
+        </details>
+      </div>
+    </div>
+  </details>`;
+}
+
+function syncPromptCfgUI(s){
+  const cfg=normalizePromptCfg(s.promptCfg);
+  const sum=$('#pcfg-sum');
+  if(sum)sum.innerHTML=renderPromptSummaryHtml(s);
+  ['focus','length','quantity','frontStyle'].forEach(g=>{
+    document.querySelectorAll(`.seg-btn[data-pcg="${g}"]`).forEach(btn=>{
+      btn.classList.toggle('on',btn.dataset.pcv===cfg[g]);
+    });
+  });
+  document.querySelectorAll('.type-pill[data-ptype]').forEach(btn=>{
+    const id=btn.dataset.ptype,on=Boolean(cfg.types[id]);
+    const meta=PROMPT_CARD_TYPES.find(t=>t.id===id);
+    btn.classList.toggle('on',on);
+    btn.setAttribute('aria-pressed',String(on));
+    btn.textContent=(on?'✓ ':'')+(meta?meta.label:id);
+  });
+  const rec=$('#pc-recall');
+  if(rec){
+    rec.checked=cfg.recallOnly;
+    rec.closest('.recall-toggle')?.classList.toggle('on',cfg.recallOnly);
+  }
+  document.querySelectorAll('.preset-chip[data-preset]').forEach(btn=>{
+    const p=PROMPT_PRESETS[+btn.dataset.preset];
+    if(!p)return;
+    const on=cfg.custom.includes(p.text);
+    btn.classList.toggle('on',on);
+    btn.textContent=(on?'✓ ':'+ ')+p.label;
+  });
+  const pr=$('#pr');
+  if(pr&&!S.prompt)pr.value=buildBasePrompt(cfg);
+}
+
 export function render(){
   const prevNavScroll=$('#slide-nav')?.scrollTop||0;
+  const pcfgOpen=$('#pcfg-box')?$('#pcfg-box').open:true;
   updateTabs();
   const s=sub(),bs=batches(s);
   $('#setup').innerHTML=`
@@ -187,12 +311,12 @@ export function render(){
       <span>${s.customBreaks?'(Custom chapter borders active — changing batch size preserves them)':'(25 slides + 3 overlap works well)'}</span>
     </div>
   </details>
+  ${renderPromptCfgHtml(s)}
   <details open><summary>2 · Batches &amp; chapter borders</summary>
     <div class="batch-bar">
       <span id="deck-txt-stats" class="mut">${s.files.length?'Extracting slide text…':'Add a PDF to extract full-deck text.'}</span>
       <button type="button" id="reset-borders" ${s.files.length?'':'disabled'} title="Reset all batch boundaries to equal chunks of ${s.size} slides">Reset borders to equal batches</button>
     </div>
-    <details><summary>Base prompt template (editable)</summary><textarea id="pr" style="width:100%;height:190px;font-size:12px;margin-top:8px">${h(P())}</textarea> <button id="rp">Reset prompt</button></details>
     ${bs.length?`
     <div class="batch-layout">
       <div id="slide-nav" class="slide-nav">${renderSlideNavHtml(s,bs)}</div>
@@ -216,6 +340,8 @@ export function render(){
     </div>`:'<p class="mut">Add a PDF first.</p>'}
   </details>`;
 
+  const pcfgEl=$('#pcfg-box');
+  if(pcfgEl)pcfgEl.open=pcfgOpen;
   const nav=$('#slide-nav');
   if(nav){
     nav.scrollTop=prevNavScroll;
@@ -605,13 +731,49 @@ export function initUIListeners(){
       s.breaks=normalizeBreaks(s.breaks,totalDeckSlides(s));
       save();render();
     }
-    else if(t.id==='rp'){S.prompt='';save();render()}
+    else if(t.id==='rp'||t.id==='rp-top'){S.prompt='';save();render()}
+    else if(t.id==='pc-reset'){s.promptCfg=defaultPromptCfg();save();syncPromptCfgUI(s);const ta=$('#pc-custom');if(ta)ta.value='';toast('Prompt settings reset to defaults.','ok')}
+    else if(t.closest('.seg-btn[data-pcg]')){
+      const btn=t.closest('.seg-btn[data-pcg]');
+      const g=btn.dataset.pcg,v=btn.dataset.pcv;
+      s.promptCfg=normalizePromptCfg(s.promptCfg);
+      s.promptCfg[g]=v;
+      save();syncPromptCfgUI(s);
+    }
+    else if(t.closest('.type-pill[data-ptype]')){
+      const btn=t.closest('.type-pill[data-ptype]');
+      const id=btn.dataset.ptype;
+      s.promptCfg=normalizePromptCfg(s.promptCfg);
+      const cur=Boolean(s.promptCfg.types[id]);
+      if(cur&&Object.values(s.promptCfg.types).filter(Boolean).length<=1){
+        toast('Keep at least one card type enabled.','warn');
+        return;
+      }
+      s.promptCfg.types[id]=!cur;
+      save();syncPromptCfgUI(s);
+    }
+    else if(t.closest('.preset-chip[data-preset]')){
+      const btn=t.closest('.preset-chip[data-preset]');
+      const p=PROMPT_PRESETS[+btn.dataset.preset];
+      if(!p)return;
+      s.promptCfg=normalizePromptCfg(s.promptCfg);
+      let txt=s.promptCfg.custom||'';
+      if(txt.includes(p.text)){
+        txt=txt.split('\n').map(l=>l.trim()).filter(l=>l&&l!==p.text).join('\n');
+        if(txt.includes(p.text))txt=txt.replace(p.text,'').trim();
+      }else{
+        txt=txt.trim()?txt.trim()+'\n'+p.text:p.text;
+      }
+      s.promptCfg.custom=txt;
+      const ta=$('#pc-custom');if(ta)ta.value=txt;
+      save();syncPromptCfgUI(s);
+    }
     else if(t.id==='dupday'){openNewSubModal(currentDeck(),uniqueTabName(currentDeck()))}
     else if(t.id==='delsub'){
       if(!confirm('Delete tab "'+s.name+'" with its PDFs and cards? (Your Anki deck is untouched.)'))return;
       s.cards.forEach(removeCardImages);
       s.files.forEach(f=>removeFileStorage(f.id));S.subs=S.subs.filter(x=>x!==s);
-      if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',deck:'Subject 1',files:[],size:25,overlap:3,customBreaks:false,breaks:[],cards:[]});
+      if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',deck:'Subject 1',files:[],size:25,overlap:3,customBreaks:false,breaks:[],promptCfg:defaultPromptCfg(),cards:[]});
       S.cur=S.subs[0].id;save();render();
     }
     else if(t.id==='reset-borders'){
@@ -740,7 +902,16 @@ export function initUIListeners(){
 
   setupEl.addEventListener('change',async e=>{
     const t=e.target,s=sub();
-    if(t.id==='pr'){S.prompt=t.value.trim()===PROMPT.trim()?'':t.value;save()}
+    if(t.id==='pr'){
+      const def=buildBasePrompt(s.promptCfg);
+      S.prompt=t.value.trim()===def.trim()?'':t.value;
+      save();render();
+    }
+    else if(t.id==='pc-recall'){
+      s.promptCfg=normalizePromptCfg(s.promptCfg);
+      s.promptCfg.recallOnly=t.checked;
+      save();syncPromptCfgUI(s);
+    }
     else if(t.id==='nm'){s.name=t.value.trim()||'Subject';save();updateTabs()}
     else if(t.id==='dk'){
       clearTimeout(deckSyncTimer);
@@ -771,6 +942,13 @@ export function initUIListeners(){
   });
   setupEl.addEventListener('input',e=>{
     const t=e.target;
+    if(t.id==='pc-custom'){
+      const s=sub();
+      s.promptCfg=normalizePromptCfg(s.promptCfg);
+      s.promptCfg.custom=t.value;
+      save();syncPromptCfgUI(s);
+      return;
+    }
     if(t.id==='dk'){
       const s=sub();s.deck=t.value.trim()||s.name||'Slides Deck';
       save();updateTabs();updateDeckMeta();refreshAllCardIndicators();upd();
