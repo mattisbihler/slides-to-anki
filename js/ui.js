@@ -1,6 +1,6 @@
 import { PROMPT, buildBatchPrompt } from './prompt.js';
 import { $, uid, h, todayStr, S, save, sub, currentDeck, P, getActiveCard, setActiveCard, toast } from './state.js';
-import { sanitizeHtml, cardPages, cardGlobalPages, formatSlideRange, totalDeckSlides, slideToFilePage, getBatchBreaks, normalizeBreaks, batches, isOverlapCard, cnt, parse } from './cards.js';
+import { sanitizeHtml, cardPages, cardGlobalPages, formatSlideRange, totalDeckSlides, slideToFilePage, getBatchBreaks, normalizeBreaks, batches, isOverlapCard, cnt, parse, stripHtml } from './cards.js';
 import { docs, put, del, openPdf, renderPageToCanvas, io, thumbIo, imgUrls, getImgUrl, addImageToCard, removeCardImages, pdfPart, extractAndCacheFileTexts, getTabTexts, firstNonEmptyLine, removeFileStorage } from './storage.js';
 import { AC, cardAnkiStatus, updateCardIndicator, refreshAllCardIndicators, updateDeckMeta, renderAnkiUI, syncDeck } from './ankiconnect.js';
 
@@ -417,11 +417,56 @@ function startSlideCrop(slEl,fid,page){
   cv.addEventListener('mousedown',onDown);window.addEventListener('mousemove',onMove);window.addEventListener('mouseup',onUp);
 }
 
+function jumpToCard(c){
+  const el=document.querySelector(`#rev .card[data-cid="${CSS.escape(c.id)}"]`);
+  if(!el)return;
+  setActiveCard(c);
+  document.querySelectorAll('#rev .card.active').forEach(x=>{if(x!==el)x.classList.remove('active')});
+  el.classList.add('active');
+  el.scrollIntoView({behavior:'smooth',block:'center'});
+  el.classList.remove('jump-flash');
+  void el.offsetWidth;
+  el.classList.add('jump-flash');
+}
+
+function refCardsEl(refCards,s,hasOwnCards){
+  const wrap=document.createElement('div');
+  wrap.className='ref-cards'+(hasOwnCards?' has-cards':'');
+  const lbl=document.createElement('div');
+  lbl.className='ref-lbl mut';
+  lbl.textContent=hasOwnCards
+    ?`Also referenced by ${refCards.length===1?'another card':'other cards'}:`
+    :`${refCards.length===1?'A card referencing this slide is':'Cards referencing this slide are'} shown on ${refCards.length===1?'another slide':'other slides'}:`;
+  wrap.append(lbl);
+  const list=document.createElement('div');
+  list.className='ref-list';
+  refCards.forEach(rc=>{
+    const gPages=cardGlobalPages(s,rc);
+    const anchorG=gPages[0];
+    const snippet=stripHtml(rc.front).replace(/\s+/g,' ').trim();
+    const short=snippet.length>48?snippet.slice(0,47)+'…':snippet;
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className='ref-jump';
+    btn.title=`Jump to card on Slide ${anchorG}${snippet?': '+snippet:''}`;
+    btn.innerHTML=`<span class="ref-slide">↗ Slide ${anchorG}</span>${short?`<span class="ref-snip">${h(short)}</span>`:''}`;
+    btn.onclick=()=>jumpToCard(rc);
+    list.append(btn);
+  });
+  wrap.append(list);
+  return wrap;
+}
+
 function review(){
-  const s=sub(),bs=batches(s),box=$('#rev'),only=$('#only').checked,m={};box.innerHTML='';
+  const s=sub(),bs=batches(s),box=$('#rev'),only=$('#only').checked,m={},refs={};box.innerHTML='';
   s.cards.forEach(c=>{
     const anchor=cardPages(c)[0];
     (m[c.fid+':'+anchor]=m[c.fid+':'+anchor]||[]).push(c);
+    const gPages=cardGlobalPages(s,c);
+    const anchorG=gPages[0];
+    gPages.forEach(g=>{
+      if(g!==anchorG)(refs[g]=refs[g]||[]).push(c);
+    });
   });
   if(!s.files.length){
     box.innerHTML='<p class="mut">Upload a PDF above to start.</p>';
@@ -435,6 +480,7 @@ function review(){
       for(let p=1;p<=f.pages;p++){
         const g=offset+p;
         const cs=m[f.id+':'+p]||[];if(only&&!cs.length){continue}
+        const refCards=(refs[g]||[]).filter(rc=>!cs.includes(rc));
         const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
         const pnLabel=multiFile?`#${g} (p.${p})`:String(p);
         r.innerHTML=`<div class="sl"><canvas></canvas><span class="pn">${pnLabel}</span><div class="sl-tools"><button type="button" data-addslide="1" title="Add whole slide image to selected card">+ Slide</button><button type="button" data-crop="1" title="Drag on slide to snip screenshot onto card">✂️ Snip</button><button type="button" data-addc="1" title="Add custom card for this slide">+ Card</button></div><div class="crop-box"></div></div><div class="cs"></div>`;
@@ -443,7 +489,8 @@ function review(){
         sl.querySelector('[data-crop]').onclick=()=>startSlideCrop(sl,f.id,p);
         sl.querySelector('[data-addc]').onclick=()=>addManualCard(f.id,p);
         cs.forEach(c=>col.append(cardEl(c,s,bs)));
-        if(!cs.length)col.innerHTML='<span class="mut"><i>No cards for this slide</i></span>';
+        if(refCards.length)col.append(refCardsEl(refCards,s,cs.length>0));
+        else if(!cs.length)col.innerHTML='<span class="mut"><i>No cards for this slide</i></span>';
         box.append(r);io.observe(r);
       }
       offset+=f.pages;

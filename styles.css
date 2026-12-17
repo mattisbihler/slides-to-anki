@@ -89,6 +89,16 @@ h3{margin:20px 0 6px;font-size:16px}
 .card.in-anki{border-left:4px solid var(--ok)}
 .card.in-anki-front{border-left:4px solid var(--warn)}
 .card.drag{outline:2px dashed var(--ac);background:var(--acb)}
+.card.jump-flash{animation:jumpFlash 1.2s ease}
+@keyframes jumpFlash{0%{box-shadow:0 0 0 4px var(--ac)}100%{box-shadow:0 0 0 2px var(--ac)}}
+.ref-cards{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px dashed var(--bd);border-radius:10px;background:var(--sf)}
+.ref-cards.has-cards{background:var(--bg);padding:7px 10px}
+.ref-lbl{font-size:12px;font-style:italic}
+.ref-list{display:flex;flex-direction:column;gap:5px}
+.ref-jump{justify-content:flex-start;text-align:left;font-size:12px;padding:5px 9px;border-radius:8px;background:var(--bg);gap:7px;max-width:100%}
+.ref-jump:hover{background:var(--acb)}
+.ref-slide{font-weight:600;color:var(--ac);white-space:nowrap;flex:none}
+.ref-snip{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .card input[type=checkbox]{width:18px;height:18px;margin-top:3px;flex:none;accent-color:var(--ac);cursor:pointer}
 .tx{flex:1;min-width:0}
 .ctop{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
