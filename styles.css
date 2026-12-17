@@ -116,6 +116,13 @@ h3{margin:20px 0 6px;font-size:16px}
 .f,.b{outline:none;border-radius:5px;overflow-wrap:anywhere;min-height:22px}
 .f:focus,.b:focus{box-shadow:0 0 0 2px var(--ac);background:var(--sf)}
 .f ul,.b ul,.f ol,.b ol{margin:4px 0;padding-left:20px}
+.math-node{display:inline-block;cursor:pointer;border-radius:4px;padding:0 3px;font-weight:400;transition:background .12s,box-shadow .12s;vertical-align:baseline}
+.math-node:hover{background:var(--acb);box-shadow:0 0 0 1px var(--ac)}
+.math-node.math-display{display:block;text-align:center;margin:6px 0;padding:4px 6px}
+.math-node[data-editing="1"]{padding:0;background:transparent;box-shadow:none}
+.math-node mjx-container[display="true"]{margin:.25em 0 !important}
+.math-edit{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;font-weight:400;color:var(--fg);background:var(--bg);border:1px solid var(--ac);border-radius:5px;padding:2px 6px;outline:none;box-shadow:0 0 0 2px var(--acb);max-width:100%;box-sizing:border-box}
+.math-edit-area{display:block;width:100%;min-height:44px;resize:vertical;line-height:1.4;text-align:left}
 .ms-strip{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid var(--bd)}
 .ms-thumb{position:relative;border:1px solid var(--bd);border-radius:6px;overflow:hidden;cursor:pointer;width:96px;aspect-ratio:16/9;background:var(--bg)}
 .ms-thumb:hover{border-color:var(--ac);transform:translateY(-1px)}

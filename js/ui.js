@@ -7,6 +7,137 @@ import { AC, cardAnkiStatus, updateCardIndicator, refreshAllCardIndicators, upda
 const BATCH_COLORS=['#2f6fed','#1f7a38','#9a5b00','#8250df','#bf3989','#0969da','#1a7f37','#cf222e'];
 const batchColor=idx=>BATCH_COLORS[idx%BATCH_COLORS.length];
 
+// --- MathJax formula rendering & click-to-edit helpers ---
+function decodeMathHtml(raw){
+  const tmp=document.createElement('div');
+  tmp.innerHTML=String(raw||'').replace(/<br\s*\/?>/gi,'\n');
+  return tmp.textContent||'';
+}
+
+function htmlWithMathNodes(html){
+  const clean=sanitizeHtml(html);
+  if(!clean)return '';
+  return clean.replace(/(<code\b[^>]*>[\s\S]*?<\/code>)|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)/g,(m,code,disp,inl)=>{
+    if(code)return code;
+    const isDisp=disp!==undefined;
+    const tex=decodeMathHtml(isDisp?disp:inl);
+    if(!tex.trim())return m;
+    const raw=isDisp?`\\[${tex}\\]`:`\\(${tex}\\)`;
+    return `<span class="math-node${isDisp?' math-display':''}" contenteditable="false" data-display="${isDisp?1:0}" data-tex="${h(tex)}" title="Click to edit formula">${h(raw)}</span>`;
+  });
+}
+
+function serializeCardField(el){
+  const clone=el.cloneNode(true);
+  clone.querySelectorAll('.math-node').forEach(node=>{
+    const inp=node.querySelector('input.math-edit,textarea.math-edit');
+    let raw;
+    if(inp){
+      raw=inp.value;
+    }else{
+      const tex=node.dataset.tex||'';
+      raw=node.dataset.display==='1'?`\\[${tex}\\]`:`\\(${tex}\\)`;
+    }
+    node.replaceWith(document.createTextNode(raw));
+  });
+  return sanitizeHtml(clone.innerHTML);
+}
+
+function hasUnrenderedMath(el){
+  const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+  let n;
+  while(n=w.nextNode()){
+    const p=n.parentElement;
+    if(p&&p.closest('.math-node,code'))continue;
+    if(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/.test(n.nodeValue))return true;
+  }
+  return false;
+}
+
+let mjxHooked=false;
+function typesetMath(root){
+  if(!root)return;
+  const run=()=>{
+    const nodes=[...root.querySelectorAll('.math-node:not([data-editing="1"]):not(.mjx-done)')];
+    if(!nodes.length)return true;
+    const mjx=window.MathJax;
+    if(mjx&&mjx.startup&&mjx.startup.promise&&mjx.typesetPromise){
+      mjx.startup.promise.then(()=>{
+        const pending=nodes.filter(n=>n.isConnected&&n.dataset.editing!=='1'&&!n.classList.contains('mjx-done'));
+        if(!pending.length)return null;
+        return mjx.typesetPromise(pending).then(()=>{
+          pending.forEach(n=>n.classList.add('mjx-done'));
+        });
+      }).catch(()=>{});
+      return true;
+    }
+    return false;
+  };
+  if(run())return;
+  if(!mjxHooked){
+    mjxHooked=true;
+    const sc=document.getElementById('mathjax-script');
+    if(sc){
+      sc.addEventListener('load',()=>{
+        const rev=$('#rev');
+        if(rev)typesetMath(rev);
+      },{once:true});
+    }
+  }
+}
+
+function openMathEditor(node,onSync,onDone){
+  if(node.dataset.editing==='1')return;
+  node.dataset.editing='1';
+  node.classList.remove('mjx-done');
+  const tex=node.dataset.tex||'';
+  const isDisp=node.dataset.display==='1';
+  const origRaw=isDisp?`\\[${tex}\\]`:`\\(${tex}\\)`;
+  const useArea=isDisp||origRaw.includes('\n')||origRaw.length>60;
+  const inp=document.createElement(useArea?'textarea':'input');
+  if(!useArea){
+    inp.type='text';
+    inp.className='math-edit';
+  }else{
+    inp.className='math-edit math-edit-area';
+  }
+  inp.value=origRaw;
+  const resize=()=>{
+    if(!useArea){
+      inp.style.width=Math.max(8,inp.value.length+2)+'ch';
+    }else{
+      inp.style.height='auto';
+      inp.style.height=Math.max(44,inp.scrollHeight)+'px';
+    }
+  };
+  node.innerHTML='';
+  node.append(inp);
+  resize();
+  inp.focus();
+
+  let canceled=false;
+  inp.addEventListener('click',e=>e.stopPropagation());
+  inp.addEventListener('mousedown',e=>e.stopPropagation());
+  inp.addEventListener('input',()=>{resize();onSync()});
+  inp.addEventListener('keydown',e=>{
+    e.stopPropagation();
+    if(e.key==='Enter'&&(!useArea||e.ctrlKey||e.metaKey)){
+      e.preventDefault();
+      inp.blur();
+    }else if(e.key==='Escape'){
+      e.preventDefault();
+      canceled=true;
+      inp.value=origRaw;
+      onSync();
+      inp.blur();
+    }
+  });
+  inp.addEventListener('blur',()=>{
+    if(!canceled)onSync();
+    onDone();
+  });
+}
+
 function updateTabs(){
   const deckCounts={};
   S.subs.forEach(s=>{const d=(s.deck||s.name||'').trim();deckCounts[d]=(deckCounts[d]||0)+1});
@@ -384,8 +515,6 @@ function cardEl(c,s=sub(),bs=batches(s)){
     </div>`;
 
   const k=d.querySelector('input[type=checkbox]'),f=d.querySelector('.f'),b=d.querySelector('.b'),imgsBox=d.querySelector('.imgs');
-  f.innerHTML=sanitizeHtml(c.front);
-  b.innerHTML=sanitizeHtml(c.back);
   d.querySelector('.t').textContent=c.tag||'';
   k.checked=!!c.on;
   updateCardIndicator(d,c);
@@ -401,11 +530,33 @@ function cardEl(c,s=sub(),bs=batches(s)){
   d.addEventListener('mouseenter',setActive);
 
   k.onchange=()=>{c.on=k.checked;d.classList.toggle('on',c.on);save();upd()};
-  f.oninput=()=>{c.front=sanitizeHtml(f.innerHTML);save();updateCardIndicator(d,c);upd()};
-  b.oninput=()=>{c.back=sanitizeHtml(b.innerHTML);save();updateCardIndicator(d,c);upd()};
+
+  const bindField=(el,getVal,setVal)=>{
+    const sync=()=>{setVal(serializeCardField(el));save();updateCardIndicator(d,c);upd()};
+    const renderAndTypeset=(doTypeset=true)=>{
+      el.innerHTML=htmlWithMathNodes(getVal());
+      if(doTypeset)typesetMath(el);
+    };
+    renderAndTypeset(false);
+    el.addEventListener('input',sync);
+    el.addEventListener('click',e=>{
+      const mn=e.target.closest('.math-node');
+      if(!mn||!el.contains(mn))return;
+      e.preventDefault();
+      e.stopPropagation();
+      openMathEditor(mn,sync,()=>renderAndTypeset(true));
+    });
+    el.addEventListener('focusout',e=>{
+      if(el.contains(e.relatedTarget))return;
+      if(el.querySelector('.math-edit'))return;
+      if(hasUnrenderedMath(el))renderAndTypeset(true);
+    });
+  };
+  bindField(f,()=>c.front,v=>{c.front=v});
+  bindField(b,()=>c.back,v=>{c.back=v});
 
   d.querySelectorAll('[data-fmt]').forEach(btn=>{
-    btn.onmousedown=e=>{e.preventDefault();document.execCommand(btn.dataset.fmt,false,null);c.front=sanitizeHtml(f.innerHTML);c.back=sanitizeHtml(b.innerHTML);save();updateCardIndicator(d,c);upd()};
+    btn.onmousedown=e=>{e.preventDefault();document.execCommand(btn.dataset.fmt,false,null);c.front=serializeCardField(f);c.back=serializeCardField(b);save();updateCardIndicator(d,c);upd()};
   });
 
   d.querySelector('[data-delcard]').onclick=()=>{
@@ -623,6 +774,7 @@ function review(){
     });
   }
   upd();
+  typesetMath(box);
 }
 
 export function upd(){
