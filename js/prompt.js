@@ -2,8 +2,9 @@ export const PROMPT=String.raw`You are turning part of a university lecture slid
 
 OUTPUT FORMAT
 Return ONLY one valid JSON array, nothing else (no intro, no closing remark, no markdown code fence). Each card is one object with these exact keys in this order:
-[{"slides": [12], "front": "...", "back": "...", "tag": "..."}, {"slides": [13, 14], "front": "...", "back": "...", "tag": "..."}]
+[{"slides": [12], "front": "...", "back": "...", "tag": "..."}, {"slides": [13, 14], "front": "...", "back": "...", "tag": "...", "images": [13]}]
 - slides = array of 1-based page numbers inside the attached PDF (first page = 1). Ignore slide numbers printed on the slides. Use [12] for single-slide concepts and [12, 13] or [12, 14, 15] whenever a concept, comparison, argument, or process spans multiple slides.
+- images (optional) = array of 1-based page numbers inside the attached PDF (same numbering as "slides") whose full slide image should be attached to the back of the card. Use this when referencing a diagram, chart, figure, graph, or visual instead of describing it in words. Omit "images" when text/math alone is enough.
 - Put each card object on its own line.
 - JSON escaping: write every double quote inside a string as \" and every backslash as \\ (so LaTeX \( becomes \\( ). Avoid double quotes inside cards where possible.
 - HTML formatting (encouraged!): use <b>...</b> to highlight key terms, core conclusions, and distinctions; use <i>...</i> for subtle emphasis; use <br> for line breaks (never real newlines); use <ul><li>...</li></ul> or • for structured lists. No other HTML tags.
@@ -30,7 +31,7 @@ CARD STYLE & FORMATTING
 - Front: minimal and self-contained. A crisp keyword or question of at most ~10 words, e.g. "<b>Opportunity cost</b>: core idea?", "Why does <b>X</b> reduce <b>Y</b>?", "Compare: <b>A</b> vs. <b>B</b>", "How do <b>X</b>, <b>Y</b>, and <b>Z</b> connect?". Never refer to "this slide" or use vague pronouns ("it", "this").
 - Back: clear, structured, scannable. Use <b>bold</b> for the main takeaway or distinguishing terms, and <br> or <ul><li>...</li></ul> for multi-part answers. Keep answers concise (1-4 short lines), never walls of text.
 - Prefer why / how / compare / trade-off / cause-effect / big-picture synthesis over bare vocabulary definitions.
-- Diagrams: explain the mechanism, relationship, or takeaway shown rather than describing visual layout.
+- Diagrams & visuals: when a card references a diagram, chart, figure, or complex visual, attach the slide(s) via "images": [slide_index] instead of describing the visual layout in words, and focus the text on the core mechanism, relationship, or takeaway.
 
 CARD TYPES (format examples only, never output these cards)
 Single-slide mechanism: {"slides": [12], "front": "<b>Glycolysis</b>: phases and net energy yield?", "back": "<ul><li><b>Investment:</b> Glucose splits into two 3C sugars (costs <b>2 ATP</b>)</li><li><b>Payoff:</b> Oxidation generates <b>4 ATP + 2 NADH</b></li><li><b>Net yield:</b> <b>2 ATP</b> and <b>2 NADH</b></li></ul>", "tag": "bio::glycolysis"}
@@ -86,6 +87,10 @@ export function buildBatchPrompt(b,slideTexts,basePrompt=PROMPT){
     .replace(
       /- slides = array of 1-based page numbers inside the attached PDF \(first page = 1\)\. Ignore slide numbers printed on the slides\./,
       '- slides = array of 1-based ORIGINAL DECK slide numbers from the mapping above (NEVER the attached PDF\'s slice page numbers).'
+    )
+    .replace(
+      /- images \(optional\) = array of 1-based page numbers inside the attached PDF \(same numbering as "slides"\)/,
+      '- images (optional) = array of 1-based ORIGINAL DECK slide numbers from the mapping above (same numbering as "slides")'
     )
     .replace(
       /page numbers relative to the attached PDF\?/,

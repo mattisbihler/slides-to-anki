@@ -142,7 +142,8 @@ export function parseSlideList(raw,max){
 export function parse(t,b,s){
   const o=[],max=b.totalSlides||totalDeckSlides(s);
   const cleanStr=x=>String(x||'').replace(/\\(["\\])/g,'$1').trim();
-  const buildCard=(rawSlides,itemFront,itemBack,itemTag)=>{
+  const normSlides=raw=>Array.isArray(raw)?raw.map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=max):(raw!=null?parseSlideList(raw,max):[]);
+  const buildCard=(rawSlides,itemFront,itemBack,itemTag,rawImages)=>{
     const globalNums=[...new Set(rawSlides.map(Number))].filter(n=>Number.isFinite(n)&&n>=1&&n<=max).sort((a,c)=>a-c);
     if(!globalNums.length)return;
     const anchorGlobal=globalNums[0];
@@ -152,7 +153,10 @@ export function parse(t,b,s){
     const f=sanitizeHtml(cleanStr(itemFront)),k=sanitizeHtml(cleanStr(itemBack));
     if(!f||!k)return;
     const isOverlap=anchorGlobal<b.targetStart||anchorGlobal>b.targetEnd;
-    o.push({id:uid(),k:b.k,fid:mapped.fid,page:mapped.page,pages:localPages,globalPages:globalNums,front:f,back:k,tag:cleanStr(itemTag||''),on:false,isOverlap,imgs:[]});
+    const imgGlobal=[...new Set(normSlides(rawImages))].sort((a,c)=>a-c);
+    const card={id:uid(),k:b.k,fid:mapped.fid,page:mapped.page,pages:localPages,globalPages:globalNums,front:f,back:k,tag:cleanStr(itemTag||''),on:false,isOverlap,imgs:[]};
+    if(imgGlobal.length)card._pendingSlideImgs=imgGlobal;
+    o.push(card);
   };
 
   // 1) Try strict JSON.parse first (supports "slides": [12, 13] and rich HTML cleanly)
@@ -166,7 +170,8 @@ export function parse(t,b,s){
           arr.forEach(item=>{
             if(!item||typeof item!=='object')return;
             const rawSlides=Array.isArray(item.slides)?item.slides:(item.slides!=null?parseSlideList(item.slides,max):(item.slide!=null?[item.slide]:[]));
-            buildCard(rawSlides,item.front,item.back,item.tag);
+            const rawImages=item.images??item.img_slides??item.image_slides;
+            buildCard(rawSlides,item.front,item.back,item.tag,rawImages);
           });
           if(o.length)return{o,bad:Math.max(0,arr.length-o.length)};
         }
@@ -175,10 +180,10 @@ export function parse(t,b,s){
   }
 
   // 2) Fallback tolerant scanner for partially malformed JSON
-  const re=/"slides?"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*,\s*"front"\s*:\s*"([\s\S]*?)"\s*,\s*"back"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"tag"\s*:\s*"([\s\S]*?)"\s*)?\}/g;
+  const re=/"slides?"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*,\s*"front"\s*:\s*"([\s\S]*?)"\s*,\s*"back"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"tag"\s*:\s*"([\s\S]*?)"\s*)?(?:,\s*"(?:images|img_slides|image_slides)"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*)?\}/g;
   let m;
   while(m=re.exec(t)){
-    buildCard(parseSlideList(m[1].replace(/[\[\]"]/g,''),max),m[2],m[3],m[4]);
+    buildCard(parseSlideList(m[1].replace(/[\[\]"]/g,''),max),m[2],m[3],m[4],m[5]?m[5].replace(/[\[\]"]/g,''):null);
   }
   return{o,bad:Math.max(0,(t.match(/"front"\s*:/g)||[]).length-o.length)};
 }

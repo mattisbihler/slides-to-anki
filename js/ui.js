@@ -100,7 +100,6 @@ function renderSlideNavHtml(s,bs){
           <b>Batch ${b.index} of ${b.totalBatches}</b> · Slides ${b.targetStart}–${b.targetEnd} (${targetCount})
           <span class="mut"> · ${winTxt}</span>
         </div>
-        ${bs.length>1?`<label class="b-end-lbl mut" title="Quick-edit end slide of Batch ${b.index}">End <input type="number" class="brk-end" data-bi="0" min="1" max="${bs[1].targetEnd-1}" value="${b.targetEnd}"></label>`:''}
       </div>`);
     }else{
       const prev=bs[bi-1];
@@ -115,7 +114,6 @@ function renderSlideNavHtml(s,bs){
           <span class="mut"> · ${winTxt}</span>
         </div>
         <div class="b-ctrls">
-          ${bs.length>bi+1?`<label class="b-end-lbl mut" title="Quick-edit end slide of Batch ${b.index}">End <input type="number" class="brk-end" data-bi="${bi}" min="${b.targetStart}" max="${bs[bi+1].targetEnd-1}" value="${b.targetEnd}"></label>`:''}
           <button type="button" data-nudge="-1" data-bi="${brkIdx}" ${canUp?'':'disabled'} title="Move border up 1 slide (Batch ${prev.index} ends at ${prev.targetEnd-1})">▲</button>
           <button type="button" data-nudge="1" data-bi="${brkIdx}" ${canDown?'':'disabled'} title="Move border down 1 slide (Batch ${prev.index} ends at ${prev.targetEnd+1})">▼</button>
           <button type="button" data-merge="${brkIdx}" title="Merge Batch ${prev.index} and Batch ${b.index}">Merge</button>
@@ -125,8 +123,11 @@ function renderSlideNavHtml(s,bs){
     for(let g=b.targetStart;g<=b.targetEnd;g++){
       const mapped=slideToFilePage(s,g);
       if(!mapped)continue;
-      const ovNeighbors=bs.filter(ob=>ob.index!==b.index&&g>=ob.exportStart&&g<=ob.exportEnd).map(ob=>'B'+ob.index);
+      const ovBatches=bs.filter(ob=>ob.index!==b.index&&g>=ob.exportStart&&g<=ob.exportEnd);
+      const ovNeighbors=ovBatches.map(ob=>'B'+ob.index);
+      const ovLines=ovBatches.length?`<div class="s-ov-lines" aria-hidden="true">${ovBatches.map(ob=>`<span class="s-ov-line" style="--ovc:${batchColor(ob.index-1)}"></span>`).join('')}</div>`:'';
       parts.push(`<div class="s-item" data-g="${g}" data-f="${mapped.fid}" data-p="${mapped.page}" style="--bc:${col}">
+        ${ovLines}
         <div class="s-thumb" data-f="${mapped.fid}" data-p="${mapped.page}" title="Click to preview Slide ${g}"><canvas></canvas></div>
         <div class="s-meta">
           <div class="s-top">
@@ -263,8 +264,14 @@ function cardEl(c,s=sub(),bs=batches(s)){
   k.checked=!!c.on;
   updateCardIndicator(d,c);
 
-  const setActive=()=>{setActiveCard(c)};
+  if(getActiveCard()===c)d.classList.add('active');
+  const setActive=()=>{
+    setActiveCard(c);
+    document.querySelectorAll('#rev .card.active').forEach(el=>{if(el!==d)el.classList.remove('active')});
+    d.classList.add('active');
+  };
   d.addEventListener('focusin',setActive);
+  d.addEventListener('click',setActive);
   d.addEventListener('mouseenter',setActive);
 
   k.onchange=()=>{c.on=k.checked;d.classList.toggle('on',c.on);save();upd()};
@@ -327,7 +334,35 @@ function cardEl(c,s=sub(),bs=batches(s)){
 function addManualCard(fid,page){
   const s=sub();
   const c={id:uid(),k:'manual',fid,page,pages:[page],front:'<b>Question</b>',back:'Answer',tag:currentDeck().toLowerCase().replace(/[^a-z0-9:]+/g,'-'),on:true,imgs:[]};
-  s.cards.push(c);save();review();
+  s.cards.push(c);setActiveCard(c);save();review();
+}
+
+async function renderSlideBlob(fid,page,targetW=1100){
+  const cv=document.createElement('canvas');
+  await renderPageToCanvas(fid,page,cv,targetW);
+  return new Promise(res=>cv.toBlob(res,'image/png'));
+}
+
+async function addWholeSlideToCard(fid,page,btn){
+  const orig=btn.textContent;
+  btn.disabled=true;btn.textContent='…';
+  try{
+    const blob=await renderSlideBlob(fid,page);
+    if(!blob)return;
+    const s=sub();
+    const active=getActiveCard();
+    let target=(active&&s.cards.includes(active))?active:s.cards.find(c=>c.fid===fid&&cardPages(c)[0]===page);
+    if(!target){
+      target={id:uid(),k:'manual',fid,page,pages:[page],front:'<b>Visual / Diagram</b>',back:'Explanation',tag:currentDeck().toLowerCase().replace(/[^a-z0-9:]+/g,'-'),on:true,imgs:[]};
+      s.cards.push(target);
+      setActiveCard(target);
+    }
+    await addImageToCard(target,blob,'back');
+    review();
+    toast('Slide image added to card.','ok');
+  }finally{
+    btn.disabled=false;btn.textContent=orig;
+  }
 }
 
 function startSlideCrop(slEl,fid,page){
@@ -402,8 +437,9 @@ function review(){
         const cs=m[f.id+':'+p]||[];if(only&&!cs.length){continue}
         const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
         const pnLabel=multiFile?`#${g} (p.${p})`:String(p);
-        r.innerHTML=`<div class="sl"><canvas></canvas><span class="pn">${pnLabel}</span><div class="sl-tools"><button type="button" data-crop="1" title="Drag on slide to snip screenshot onto card">✂️ Snip</button><button type="button" data-addc="1" title="Add custom card for this slide">+ Card</button></div><div class="crop-box"></div></div><div class="cs"></div>`;
+        r.innerHTML=`<div class="sl"><canvas></canvas><span class="pn">${pnLabel}</span><div class="sl-tools"><button type="button" data-addslide="1" title="Add whole slide image to selected card">+ Slide</button><button type="button" data-crop="1" title="Drag on slide to snip screenshot onto card">✂️ Snip</button><button type="button" data-addc="1" title="Add custom card for this slide">+ Card</button></div><div class="crop-box"></div></div><div class="cs"></div>`;
         const sl=r.querySelector('.sl'),col=r.querySelector('.cs');
+        sl.querySelector('[data-addslide]').onclick=e=>addWholeSlideToCard(f.id,p,e.currentTarget);
         sl.querySelector('[data-crop]').onclick=()=>startSlideCrop(sl,f.id,p);
         sl.querySelector('[data-addc]').onclick=()=>addManualCard(f.id,p);
         cs.forEach(c=>col.append(cardEl(c,s,bs)));
@@ -602,6 +638,24 @@ export function initUIListeners(){
     }
   });
 
+  const resolveDropSplit=(e,brks,total)=>{
+    const minBreak=(dragBreakIdx>0?brks[dragBreakIdx-1]:0)+1;
+    const maxBreak=(dragBreakIdx+1<brks.length?brks[dragBreakIdx+1]:total)-1;
+    const splitEl=e.target.closest('.s-split[data-split]');
+    if(splitEl){
+      const g=+splitEl.dataset.split;
+      if(g>=minBreak&&g<=maxBreak)return{g,targetEl:splitEl};
+      return null;
+    }
+    const item=e.target.closest('.s-item');
+    if(!item)return null;
+    const r=item.getBoundingClientRect();
+    const g=(e.clientY<r.top+r.height/2)?(+item.dataset.g-1):(+item.dataset.g);
+    if(g<minBreak||g>maxBreak)return null;
+    const targetEl=setupEl.querySelector(`.s-split[data-split="${g}"]`);
+    return targetEl?{g,targetEl}:null;
+  };
+
   setupEl.addEventListener('dragstart',e=>{
     const div=e.target.closest('.batch-div');
     if(!div)return;
@@ -612,34 +666,28 @@ export function initUIListeners(){
   });
   setupEl.addEventListener('dragend',()=>{
     dragBreakIdx=null;
-    setupEl.querySelectorAll('.dragging,.drop-after').forEach(el=>el.classList.remove('dragging','drop-after'));
+    setupEl.querySelectorAll('.dragging,.drop-target').forEach(el=>el.classList.remove('dragging','drop-target'));
   });
   setupEl.addEventListener('dragover',e=>{
     if(dragBreakIdx===null)return;
-    const item=e.target.closest('.s-item');
-    if(!item)return;
     const s=sub(),total=totalDeckSlides(s),brks=getBatchBreaks(s);
-    const minBreak=(dragBreakIdx>0?brks[dragBreakIdx-1]:0)+1;
-    const maxBreak=(dragBreakIdx+1<brks.length?brks[dragBreakIdx+1]:total)-1;
-    const g=+item.dataset.g;
-    if(g<minBreak||g>maxBreak)return;
+    const hit=resolveDropSplit(e,brks,total);
+    if(!hit)return;
     e.preventDefault();
-    setupEl.querySelectorAll('.drop-after').forEach(el=>{if(el!==item)el.classList.remove('drop-after')});
-    item.classList.add('drop-after');
+    setupEl.querySelectorAll('.drop-target').forEach(el=>{if(el!==hit.targetEl)el.classList.remove('drop-target')});
+    hit.targetEl.classList.add('drop-target');
   });
   setupEl.addEventListener('drop',e=>{
     if(dragBreakIdx===null)return;
-    const item=e.target.closest('.s-item');
-    if(!item)return;
-    e.preventDefault();
     const s=sub(),total=totalDeckSlides(s),brks=getBatchBreaks(s).slice();
-    const minBreak=(dragBreakIdx>0?brks[dragBreakIdx-1]:0)+1;
-    const maxBreak=(dragBreakIdx+1<brks.length?brks[dragBreakIdx+1]:total)-1;
-    const g=Math.max(minBreak,Math.min(maxBreak,+item.dataset.g));
+    const hit=resolveDropSplit(e,brks,total);
+    setupEl.querySelectorAll('.drop-target').forEach(el=>el.classList.remove('drop-target'));
+    if(!hit)return;
+    e.preventDefault();
     const bi=+e.dataTransfer.getData('text/plain');
     dragBreakIdx=null;
-    if(Number.isFinite(bi)&&bi>=0&&bi<brks.length&&brks[bi]!==g){
-      brks[bi]=g;applyCustomBreaks(s,brks);
+    if(Number.isFinite(bi)&&bi>=0&&bi<brks.length&&brks[bi]!==hit.g){
+      brks[bi]=hit.g;applyCustomBreaks(s,brks);
     }
   });
 
@@ -662,16 +710,6 @@ export function initUIListeners(){
       const v=parseInt(t.value,10);
       s.overlap=Number.isFinite(v)&&v>=0?Math.min(20,v):3;
       save();render();
-    }
-    else if(t.classList.contains('brk-end')){
-      const bi=+t.dataset.bi;
-      const total=totalDeckSlides(s),brks=getBatchBreaks(s).slice();
-      const minEnd=(bi>0?brks[bi-1]:0)+1;
-      const maxEnd=(bi+1<brks.length?brks[bi+1]:total)-1;
-      const v=parseInt(t.value,10);
-      if(!Number.isFinite(v)){t.value=brks[bi];return}
-      brks[bi]=Math.max(minEnd,Math.min(maxEnd,v));
-      applyCustomBreaks(s,brks);
     }
     else if(t.id==='up'){
       $('#ups').textContent='Loading PDFs & extracting text…';
@@ -696,10 +734,29 @@ export function initUIListeners(){
     if(t.tagName!=='TEXTAREA'||!t.closest('.bt')||t.value.length<10)return;
     const s=sub(),btEl=t.closest('.bt'),b=batches(s)[+btEl.dataset.i],stEl=btEl.querySelector('.st'),{o,bad}=parse(t.value,b,s);
     if(!o.length){stEl.textContent='No valid cards found (expected a JSON array)';return}
+    const pendingImgs=o.map(c=>{
+      const slides=c._pendingSlideImgs;
+      delete c._pendingSlideImgs;
+      return slides&&slides.length?{c,slides}:null;
+    }).filter(Boolean);
     s.cards.filter(c=>c.k===b.k).forEach(removeCardImages);
     s.cards=s.cards.filter(c=>c.k!==b.k).concat(o);save();
     t.value='';stEl.textContent='✓ '+o.length+' cards'+(bad?' ('+bad+' skipped)':'');
     review();
+    if(pendingImgs.length){
+      (async()=>{
+        let attached=0;
+        for(const item of pendingImgs){
+          for(const g of item.slides){
+            const mapped=slideToFilePage(s,g);
+            if(!mapped)continue;
+            const blob=await renderSlideBlob(mapped.fid,mapped.page);
+            if(blob){await addImageToCard(item.c,blob,'back');attached++}
+          }
+        }
+        if(attached)review();
+      })();
+    }
   });
 
   $('#tabs').onclick=e=>{
