@@ -1,30 +1,59 @@
 # Slides → Anki Picker
 
-Static site (HTML, CSS, ES modules), no build step.
+Turn lecture slides into reviewable Anki flashcards.
 
-## Files
-- `index.html` — page structure and CDN libraries (`pdf.js`, `pdf-lib`, `JSZip`, `sql.js`)
-- `styles.css` — styling (light and dark mode)
-- `js/` — modular ES scripts (`main.js` entry point, `prompt.js`, `state.js`, `cards.js`, `storage.js`, `export.js`, `ankiconnect.js`, `ui.js`)
-- `AGENTS.md` — architecture map and invariants for coding agents
+Slides → Anki Picker is a small web app for working through lecture PDFs in batches. It gives you a tailored prompt and a PDF slice to use with the AI assistant of your choice, turns the response into editable cards linked to their source slides, and exports the cards for Anki.
 
-## Deploy on GitHub Pages
-1. Create a repo, add all files and the `js/` folder to the root of `main`.
-2. Settings → Pages → Source: "Deploy from a branch" → `main` / `(root)` → Save.
-3. Open `https://<user>.github.io/<repo>/`.
+**No account or backend required.** Your PDFs, cards, and settings stay in your browser.
 
-For local testing, serve over HTTP (e.g. `python3 -m http.server 8000`) because ES modules do not load over `file://`.
+Use a modern browser with an internet connection to load the app's CDN-hosted libraries. An AI assistant is used separately; the app does not require a particular provider.
 
-## Use
-1. Click **+ Subject** to create a tab and choose its target Anki deck (`Uni::Math` makes a subdeck). You can create multiple tabs targeting the same Anki deck (or click **+ New day**) to make cards on different days without double-importing.
-2. Add a PDF (or several) per tab. Set slides per batch (20–30 works well).
-3. Per batch click **Prompt + PDF**: the prompt is copied and the PDF part downloads. In your chatbot paste the prompt and attach the PDF.
-4. Paste the answer into the batch's box. Cards appear next to their slides.
-5. Tick the cards you want, then click **Download .apkg**, **Download .txt**, or **Send to Anki** (when AnkiConnect is enabled).
+## How it works
 
-## Optional: AnkiConnect
-1. Install AnkiConnect (add-on code `2055492159`) in Anki and keep Anki running.
-2. Click **AnkiConnect** in the top bar, check **Enable AnkiConnect**, and add your site origin (shown in the panel) to `webCorsOriginList` in *Tools → Add-ons → AnkiConnect → Config*.
-3. When connected, you can pick existing decks when creating a tab, see which cards are already in the selected deck (`✓ In Anki`, `≈ In Anki (front)`, or `New`), use **Select new**, and export directly with **Send to Anki** (skipping duplicates and uploading screenshots automatically).
+1. **Organize your material.** Create a subject, choose an Anki deck name, and add one or more PDFs. Split a subject into sessions for separate lectures or study days.
+2. **Prepare a batch.** The app divides the slides into manageable batches, with a little overlap for context. Adjust batch size and chapter borders as needed.
+3. **Generate cards with your AI tool.** Copy the batch prompt and download its PDF slice. Give both to an LLM, then paste its JSON response into the app. The app does not call an AI service itself.
+4. **Review and edit.** Check the cards against their slides, edit their text, choose which cards to keep, and add screenshots when useful. Prompt settings let you tune card style, length, focus, and types.
+5. **Export to Anki.** Download an `.apkg` deck, download a text file or ZIP, or optionally send cards directly to Anki with AnkiConnect.
 
-Everything stays in your browser (localStorage + IndexedDB).
+## Try it
+
+[Open Slides → Anki Picker](https://mattisbihler.github.io/slides-to-anki/)
+
+## Export options
+
+| Option | What you get |
+| --- | --- |
+| **Download .apkg** | A ready-to-import Anki deck, including card formatting and attached screenshots. |
+| **Download .txt** | An Anki-importable text file. If cards include screenshots, the app creates a ZIP with the media files. |
+| **Send to Anki** | Direct card transfer through AnkiConnect, with deck matching and duplicate checks. This option is available when AnkiConnect is enabled and connected. |
+
+AnkiConnect is optional. `.apkg` and `.txt`/`.zip` exports do not depend on Anki being installed or running.
+
+## Optional: connect Anki
+
+To choose existing decks, check card duplicates, or send cards straight to Anki:
+
+1. Install the [AnkiConnect add-on](https://ankiweb.net/shared/info/2055492159) in Anki and keep Anki running.
+2. In the app, open **AnkiConnect** and enable it. Connect to `http://127.0.0.1:8765` (the default AnkiConnect address).
+3. In Anki, open **Tools → Add-ons → AnkiConnect → Config**. Add the app's displayed origin to `webCorsOriginList`, save, and restart Anki.
+
+The app can then load your deck list, show whether cards already exist, and skip duplicates when sending.
+
+## Your data
+
+The app stores settings and card text in browser `localStorage` and PDF/image data in IndexedDB. Data is kept in the current browser profile; it is not synced to a server. Clearing browser site data or switching browsers/profiles can remove or hide that data, so export cards you want to keep.
+
+PDF files are processed in the browser. When you choose to use an external LLM, you provide that service with the prompt and PDF yourself.
+
+## Project structure
+
+- `index.html` — app shell and browser libraries
+- `styles.css` — layout, colors, and light/dark themes
+- `js/` — app modules for state, PDF handling, prompts, cards, exports, AnkiConnect, and UI
+
+The project is plain HTML, CSS, and JavaScript ES modules. There is no build step.
+
+## License
+
+This project is released under the [MIT License](LICENSE) © 2026 Mattis Bihler.
