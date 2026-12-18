@@ -10,12 +10,11 @@
 <header>
   <span id="tabs"></span>
   <button id="addsub">+ Subject</button>
-  <button id="anki-toggle" class="anki-btn" title="Optional AnkiConnect settings">
+  <details id="anki-menu" class="anki-menu">
+  <summary id="anki-toggle" class="anki-btn" title="Optional AnkiConnect settings">
     <span class="dot" id="anki-dot"></span>
     <span id="anki-btn-lbl">AnkiConnect: Off</span>
-  </button>
-</header>
-<main>
+  </summary>
   <div id="anki-panel" class="panel">
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
       <label style="display:inline-flex;gap:7px;align-items:center;font-weight:600">
@@ -42,7 +41,9 @@
       </p>
     </details>
   </div>
-
+  </details>
+</header>
+<main>
   <datalist id="anki-deck-list"></datalist>
   <div id="subject-settings"></div>
   <nav id="session-bar" class="session-bar" aria-label="Subject sessions">
@@ -52,19 +53,26 @@
   </nav>
   <div id="setup"></div>
   <div id="rbar">
-    <div class="rbar-heading"><b>3 <span>Pick cards</span></b><span id="cnt" class="mut"></span></div>
+    <div class="rbar-heading">
+      <b>3 <span>Pick cards</span></b><span id="cnt" class="mut"></span>
+      <span class="selection-tools" aria-label="Selection controls">
+        <button id="all" class="icon-btn" aria-label="Select all cards" title="Select all cards">☑</button>
+        <button id="none" class="icon-btn" aria-label="Clear selection" title="Clear selection">□</button>
+        <button id="delete-selected" class="icon-btn danger-btn" aria-label="Delete selected cards" disabled title="Delete selected cards">⌫</button>
+      </span>
+    </div>
     <div class="rbar-controls">
       <label class="rbar-filter"><input type="checkbox" id="only"> only slides with cards</label>
       <span class="rbar-divider" aria-hidden="true"></span>
-      <button id="all">Select all</button>
-      <button id="selnew" style="display:none" title="Select only cards not currently in the selected Anki deck">Select new</button>
-      <button id="none">Clear</button>
-      <button id="delete-selected" class="danger-btn" disabled title="Delete all selected cards">Delete selected</button>
-      <span class="rbar-divider" aria-hidden="true"></span>
       <button id="acsync-btn" style="display:none" title="Re-check which cards are in the selected Anki deck">↻ Sync Anki</button>
       <button id="sendanki" class="p" style="display:none" title="Export selected cards directly to Anki via AnkiConnect">Send to Anki</button>
-      <button id="dlapkg" class="p" title="1-click Anki import including formatting and screenshots">Download .apkg</button>
-      <button id="dltxt" title="Plain text / ZIP export">Download .txt</button>
+      <details id="download-menu" class="download-menu">
+        <summary title="More download formats">⋯</summary>
+        <div class="download-options">
+          <button id="dlapkg" title="1-click Anki import including formatting and screenshots">Download .apkg</button>
+          <button id="dltxt" title="Plain text / ZIP export">Download .txt</button>
+        </div>
+      </details>
     </div>
   </div>
   <div id="rev"></div>

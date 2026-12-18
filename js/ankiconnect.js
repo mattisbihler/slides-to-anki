@@ -85,6 +85,7 @@ export function renderAnkiUI(){
   if(document.activeElement!==$('#ac-url'))$('#ac-url').value=S.anki.url;
   if(document.activeElement!==$('#ac-key'))$('#ac-key').value=S.anki.apiKey;
   $('#ac-skip').checked=!!S.anki.skipExisting;
+  $('#anki-menu').open=AC.panelOpen;
   $('#anki-panel').classList.toggle('open',AC.panelOpen);
 
   if(!S.anki.enabled){
@@ -120,11 +121,14 @@ export function renderAnkiUI(){
   }
 
   // Toggle optional toolbar buttons cleanly
-  const showAc=!!S.anki.enabled;
-  $('#sendanki').style.display=showAc?'':'none';
-  $('#selnew').style.display=(showAc&&AC.connected)?'':'none';
-  $('#acsync-btn').style.display=(showAc&&AC.connected)?'':'none';
-  if(showAc&&AC.connected){
+  const connected=!!(S.anki.enabled&&AC.connected);
+  $('#sendanki').style.display=S.anki.enabled?'':'none';
+  $('#download-menu').style.display='';
+  $('#download-menu').open=!connected;
+  $('#download-menu').classList.toggle('download-menu-open',!connected);
+  $('#dltxt').style.display='';
+  $('#acsync-btn').style.display=connected?'':'none';
+  if(connected){
     $('#sendanki').classList.add('p');
     $('#dlapkg').classList.remove('p');
   }else{
@@ -279,7 +283,7 @@ export function initAnkiListeners({onUpdate:updateFn}){
   $('#ac-origin').textContent=location.origin&&location.origin!=='null'?location.origin:'*';
 
   // AnkiConnect panel event listeners
-  $('#anki-toggle').onclick=()=>{AC.panelOpen=!AC.panelOpen;renderAnkiUI()};
+  $('#anki-menu').addEventListener('toggle',e=>{AC.panelOpen=e.currentTarget.open});
   $('#ac-en').onchange=async e=>{
     S.anki.enabled=e.target.checked;
     save();

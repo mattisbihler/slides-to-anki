@@ -497,33 +497,37 @@ function syncPromptCfgUI(subj=subject()){
 export function render(){
   const prevNavScroll=$('#slide-nav')?.scrollTop||0;
   const pcfgOpen=$('#pcfg-box')?$('#pcfg-box').open:true;
+  const managementOpen=$('.management-menu')?.open||false;
   updateTabs();
   updateSessionTabs();
   const sj=subject(),s=sub(),bs=batches(s);
   $('#subject-settings').innerHTML=renderPromptCfgHtml(sj);
   $('#setup').innerHTML=`
-  <div class="bar">
-    <label class="fld-lbl"><span class="mut">Subject</span> <input type="text" id="subj-nm" value="${h(sj.name)}" title="Subject name shown in top tabs"></label>
-    <label class="fld-lbl"><span class="mut">Anki deck</span> <input type="text" id="dk" list="anki-deck-list" value="${h(sj.deck)}" placeholder="e.g. Uni::Math" title="Target Anki deck for all sessions in this subject (use :: for subdecks)"></label>
-    <button type="button" id="delsub" title="Delete this subject and all of its sessions">Delete subject</button>
-    <span id="deck-meta" class="mut"></span>
-  </div>
-  <div class="bar ses-meta-bar">
-    <label class="fld-lbl"><span class="mut">Session</span> <input type="text" id="nm" value="${h(s.name)}" title="Label for the currently selected session (e.g. date or lecture)"></label>
-    <button type="button" id="toggle-exp" class="${s.exported?'exp-done-btn':''}" title="${s.exported?h(formatExportTip(s.exported)+' — click to unmark'):'Manually mark this session as exported/complete'}">${s.exported?'✓ Exported':'Mark exported'}</button>
-    <button type="button" id="delsess" title="${sj.sessions.length>1?'Delete only this session':'Clear this session and start fresh'}">${sj.sessions.length>1?'Delete session':'Clear session'}</button>
-    <span id="ses-exp-info" class="mut ses-exp-info" style="${s.exported?'':'display:none'}">${s.exported?h(formatExportTip(s.exported)):''}</span>
-  </div>
+  <details class="management-menu">
+    <summary>Subject &amp; session settings</summary>
+    <div class="bar">
+      <label class="fld-lbl"><span class="mut">Subject</span> <input type="text" id="subj-nm" value="${h(sj.name)}" title="Subject name shown in top tabs"></label>
+      <label class="fld-lbl"><span class="mut">Anki deck</span> <input type="text" id="dk" list="anki-deck-list" value="${h(sj.deck)}" placeholder="e.g. Uni::Math" title="Target Anki deck for all sessions in this subject (use :: for subdecks)"></label>
+      <button type="button" id="delsub" class="danger-btn" title="Delete this subject and all of its sessions">Delete subject</button>
+      <span id="deck-meta" class="mut"></span>
+    </div>
+    <div class="bar ses-meta-bar">
+      <label class="fld-lbl"><span class="mut">Session</span> <input type="text" id="nm" value="${h(s.name)}" title="Label for the currently selected session (e.g. date or lecture)"></label>
+      <button type="button" id="toggle-exp" class="${s.exported?'exp-done-btn':''}" title="${s.exported?h(formatExportTip(s.exported)+' — click to unmark'):'Manually mark this session as exported/complete'}">${s.exported?'✓ Exported':'Mark exported'}</button>
+      <button type="button" id="delsess" class="danger-btn" title="${sj.sessions.length>1?'Delete only this session':'Clear this session and start fresh'}">${sj.sessions.length>1?'Delete session':'Clear session'}</button>
+      <span id="ses-exp-info" class="mut ses-exp-info" style="${s.exported?'':'display:none'}">${s.exported?h(formatExportTip(s.exported)):''}</span>
+    </div>
+  </details>
   <details open><summary>1 · Upload slides</summary>
     <p><label class="btn p" for="up">Add PDF(s)</label><input id="up" type="file" accept="application/pdf" multiple hidden> <span id="ups" class="mut"></span></p>
     ${s.files.map(f=>`<div class="fl">${h(f.name)} <span class="mut">· ${f.pages} slides</span> <button data-rm="${f.id}">✕</button></div>`).join('')}
+  </details>
+  <details open><summary>2 · Batches &amp; chapter borders</summary>
     <div class="batch-cfg mut">
       <label>Slides per batch <input type="number" id="sz" min="5" max="80" value="${s.size}" style="width:68px"></label>
       <label>Overlap slides <input type="number" id="ov" min="0" max="20" value="${s.overlap}" style="width:62px"></label>
       <span>${s.customBreaks?'(Custom chapter borders active — changing batch size preserves them)':'(25 slides + 3 overlap works well)'}</span>
     </div>
-  </details>
-  <details open><summary>2 · Batches &amp; chapter borders</summary>
     <div class="batch-bar">
       <span id="deck-txt-stats" class="mut">${s.files.length?'Extracting slide text…':'Add a PDF to extract full-deck text.'}</span>
       <button type="button" id="reset-borders" ${s.files.length?'':'disabled'} title="Reset all batch boundaries to equal chunks of ${s.size} slides">Reset borders to equal batches</button>
@@ -532,7 +536,7 @@ export function render(){
     <div class="batch-layout">
       <div id="slide-nav" class="slide-nav">${renderSlideNavHtml(s,bs)}</div>
       <div class="batch-list">
-        <p class="mut" style="margin:0 0 8px">For each batch: copy its individualized prompt, download its PDF slice (with overlap), give both to your LLM, then paste the JSON answer.</p>
+        <p class="mut" style="margin:0 0 8px">Copy the prompt and PDF slice for each batch, then paste the JSON answer.</p>
         ${bs.map((b,i)=>`<div class="bt" data-i="${i}" style="--bc:${batchColor(i)}">
           <div class="bt-hdr">
             <b>Batch ${b.index} of ${b.totalBatches} · Slides ${b.targetStart}–${b.targetEnd}</b>
@@ -540,12 +544,11 @@ export function render(){
           </div>
           <div class="bt-acts">
             <button class="p" data-a="both">Prompt + PDF</button>
-            <button data-a="preview">Preview prompt</button>
             <button data-a="cp">Prompt</button>
             <button data-a="pdf">PDF</button>
             <span class="st">${cnt(s,b)}</span>
+            <textarea placeholder="Paste JSON answer here" aria-label="Paste JSON answer here"></textarea>
           </div>
-          <textarea placeholder="Paste JSON answer here"></textarea>
         </div>`).join('')}
       </div>
     </div>`:'<p class="mut">Add a PDF first.</p>'}
@@ -553,6 +556,8 @@ export function render(){
 
   const pcfgEl=$('#pcfg-box');
   if(pcfgEl)pcfgEl.open=pcfgOpen;
+  const managementEl=$('.management-menu');
+  if(managementEl)managementEl.open=managementOpen;
   const nav=$('#slide-nav');
   if(nav){
     nav.scrollTop=prevNavScroll;
@@ -900,14 +905,12 @@ export function upd(){
       sendBtn.textContent=S.anki.skipExisting&&inDeckSel>0?`Send to Anki (${newSelCount} new)`:(n?`Send to Anki (${n})`:'Send to Anki');
       sendBtn.disabled=!n||(S.anki.skipExisting&&newSelCount===0);
     }
-    $('#selnew').disabled=s.cards.length===0||inDeckAll===s.cards.length;
   }else{
     const sendBtn=$('#sendanki');
     if(sendBtn.dataset.busy!=='1'){
       sendBtn.textContent='Send to Anki';
       sendBtn.disabled=!S.anki.enabled||!AC.connected||!n;
     }
-    $('#selnew').disabled=true;
   }
   $('#cnt').textContent=cntText;
   $('#dlapkg').disabled=$('#dltxt').disabled=!n;
@@ -1317,11 +1320,6 @@ export function initUIListeners(){
     selected.forEach(removeCardImages);
     if(ids.has(getActiveCard()?.id))setActiveCard(null);
     s.cards=s.cards.filter(c=>!ids.has(c.id));
-    save();review();
-  };
-  $('#selnew').onclick=()=>{
-    const deck=currentDeck();
-    sub().cards.forEach(c=>{const st=cardAnkiStatus(c,deck);c.on=st!=='exact'&&st!=='front'});
     save();review();
   };
 }
