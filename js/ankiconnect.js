@@ -215,9 +215,13 @@ export function cardAnkiStatus(c,deckName=currentDeck()){
   if(!S.anki.enabled||!AC.connected)return null;
   const cache=AC.deckCache[deckName];
   if(!cache||!cache.syncedAt||cache.error)return null;
-  const nf=normText(c.front);
+  // Compare the same rendered fields that are sent to Anki. In particular,
+  // the back may include extra context and attached images that are not part
+  // of c.back itself. normText removes image tags and harmless HTML formatting.
+  const sides=buildCardSides(c);
+  const nf=normText(sides.front);
   if(!nf)return null;
-  const nb=normText(c.back);
+  const nb=normText(sides.back);
   if(cache.pairs.has(nf+'\x1f'+nb))return 'exact';
   if(cache.fronts.has(nf))return 'front';
   return 'new';
