@@ -285,26 +285,6 @@ function uniqueTabName(base){
   return `${candidate} (${i})`;
 }
 
-function openNewSubModal(prefillDeck='',prefillName=''){
-  const pick=$('#ns-deck-pick'),deckIn=$('#ns-deck'),nameIn=$('#ns-name'),hint=$('#ns-deck-hint');
-  if(S.anki.enabled&&AC.connected&&AC.decks.length){
-    pick.style.display='';
-    pick.innerHTML=`<option value="__new__">+ Create / type new deck name…</option>`+AC.decks.map(d=>`<option value="${h(d)}">${h(d)}</option>`).join('');
-    hint.textContent='(pick from Anki or type a new one)';
-    const initial=prefillDeck||'';
-    pick.value=AC.decks.includes(initial)?initial:'__new__';
-    deckIn.value=initial;
-  }else{
-    pick.style.display='none';
-    hint.textContent=S.anki.enabled?'(connect AnkiConnect for dropdown)':'(optional: enable AnkiConnect in top bar to pick existing decks)';
-    deckIn.value=prefillDeck;
-  }
-  nameIn.value=prefillName;
-  updateNewSubHint();
-  $('#ns-modal').classList.add('open');
-  setTimeout(()=>{if(prefillDeck&&!prefillName)nameIn.focus();else deckIn.focus();deckIn.select&&!prefillDeck&&deckIn.select()},20);
-}
-
 function renderSlideNavHtml(s,bs){
   const total=totalDeckSlides(s);
   if(!total)return '';
