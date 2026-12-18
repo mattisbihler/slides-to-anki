@@ -1,4 +1,5 @@
-import { $, h, S, save, sub, currentDeck, toast } from './state.js';
+// Line 1: add markSessionExported
+import { $, h, S, save, sub, currentDeck, markSessionExported, toast } from './state.js';
 import { get } from './storage.js';
 import { buildCardSides, selectedCards, arrayBufferToBase64 } from './export.js';
 
@@ -259,7 +260,7 @@ export function updateDeckMeta(){
   const deck=currentDeck();
   const sharing=S.subs.filter(x=>(x.deck||x.name||'').trim()===deck).length;
   const parts=[];
-  if(sharing>1)parts.push(`Shared by ${sharing} tabs (same deck)`);
+  if(sharing>1)parts.push(`Shared by ${sharing} subjects (same deck)`);
   if(S.anki.enabled&&AC.connected){
     const cache=AC.deckCache[deck];
     if(cache&&cache.syncing)parts.push('Syncing deck…');
@@ -312,6 +313,8 @@ export function initAnkiListeners({onUpdate:updateFn}){
       toast('Connect AnkiConnect first, or use Download .apkg / .txt.','warn');
       return;
     }
+    // Inside $('#sendanki').onclick, right before `const sel=selectedCards();`
+    const ses=sub();
     const sel=selectedCards();if(!sel.length)return;
     const deckName=currentDeck();
     const modelName=S.anki.model;
@@ -419,7 +422,7 @@ export function initAnkiListeners({onUpdate:updateFn}){
           }
         }
       }
-
+      if(added>0)markSessionExported('anki',added,ses);
       await syncDeck(deckName,true);
       const details=[];
       if(skippedExisting)details.push(`${skippedExisting} skipped (already in deck)`);

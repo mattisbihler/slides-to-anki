@@ -1,4 +1,5 @@
-import { $, uid, sub, currentDeck, toast, save2 } from './state.js';
+import { $, uid, sub, currentDeck, markSessionExported, toast, save2 } from './state.js';
+
 import { cardPages, htmlForAnki, stripHtml } from './cards.js';
 import { get } from './storage.js';
 
@@ -105,12 +106,13 @@ export function initExportListeners({onUpdate}){
       zip.file('media',JSON.stringify(mediaMap));
       const apkgBlob=await zip.generateAsync({type:'blob'});
       save2(apkgBlob,deckName.replace(/[^\w\-]+/g,'_')+'.apkg');
+      markSessionExported('apkg',sel.length);
     }catch(err){
       console.error(err);
       toast('Could not build .apkg — falling back to .txt/.zip export.','warn');
       $('#dltxt').click();
     }finally{
-      btn.textContent=orig;onUpdate();
+      btn.textContent=orig;onUpdate?.();
     }
   };
 
@@ -126,6 +128,8 @@ export function initExportListeners({onUpdate}){
     const allImgs=sel.flatMap(c=>c.imgs||[]);
     if(!allImgs.length){
       save2(new Blob([txt],{type:'text/plain'}),base+'-anki.txt');
+      markSessionExported('txt',sel.length);
+      onUpdate?.();
       return;
     }
     const zip=new JSZip();
@@ -135,5 +139,7 @@ export function initExportListeners({onUpdate}){
       if(rec&&rec.buf)zip.file('collection.media/'+im.name,new Uint8Array(rec.buf));
     }
     save2(await zip.generateAsync({type:'blob'}),base+'-anki-with-media.zip');
+    markSessionExported('txt',sel.length);
+    onUpdate?.();
   };
 }

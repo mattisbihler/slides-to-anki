@@ -15,6 +15,12 @@
     <span id="anki-btn-lbl">AnkiConnect: Off</span>
   </button>
 </header>
+<nav id="session-bar" class="session-bar" aria-label="Subject sessions">
+  <span class="ses-bar-lbl mut">Sessions</span>
+  <span id="session-tabs"></span>
+  <button type="button" id="dupday" title="Add a new day/session to this subject">+ New day</button>
+</nav>
+
 <main>
   <div id="anki-panel" class="panel">
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
@@ -64,14 +70,14 @@
 
 <div id="ns-modal" class="modal">
   <div class="modal-inner ns-box">
-    <h3>New subject / session</h3>
+    <h3>New subject</h3>
     <label class="ns-field">
       <span class="mut">Anki deck name <span id="ns-deck-hint"></span></span>
       <select id="ns-deck-pick" style="display:none"></select>
       <input type="text" id="ns-deck" list="anki-deck-list" placeholder="e.g. Uni::Math (subdecks use ::)">
     </label>
     <label class="ns-field">
-      <span class="mut">Tab name <span class="mut">(optional — e.g. add a date for another day)</span></span>
+      <span id="ns-name-lbl" class="mut">Subject name <span class="mut">(optional — defaults to deck name)</span></span>
       <input type="text" id="ns-name" placeholder="Defaults to deck name">
     </label>
     <p id="ns-shared-hint" class="ns-note" style="display:none"></p>
@@ -81,6 +87,7 @@
     </div>
   </div>
 </div>
+
 
 <div id="toast" class="toast"></div>
 

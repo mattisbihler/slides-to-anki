@@ -1,5 +1,5 @@
 import { PROMPT, PROMPT_CARD_TYPES, PROMPT_FOCUS_LEVELS, PROMPT_LENGTHS, PROMPT_QUANTITIES, PROMPT_FRONT_STYLES, defaultPromptCfg, normalizePromptCfg, buildBasePrompt, buildBatchPrompt } from './prompt.js';
-import { $, uid, h, todayStr, S, save, sub, currentDeck, P, getActiveCard, setActiveCard, toast } from './state.js';
+import { $, uid, h, todayStr, S, save, subject, sub, createSubject, createSession, uniqueSessionName, markSessionExported, clearSessionExported, currentDeck, P, getActiveCard, setActiveCard, toast } from './state.js';
 import { sanitizeHtml, cardPages, cardGlobalPages, formatSlideRange, totalDeckSlides, slideToFilePage, getBatchBreaks, normalizeBreaks, batches, isOverlapCard, cnt, parse, stripHtml } from './cards.js';
 import { docs, put, del, openPdf, renderPageToCanvas, io, thumbIo, imgUrls, getImgUrl, addImageToCard, removeCardImages, pdfPart, extractAndCacheFileTexts, getTabTexts, firstNonEmptyLine, removeFileStorage } from './storage.js';
 import { AC, cardAnkiStatus, updateCardIndicator, refreshAllCardIndicators, updateDeckMeta, renderAnkiUI, syncDeck } from './ankiconnect.js';
@@ -141,17 +141,60 @@ function openMathEditor(node,onSync,onDone){
   });
 }
 
-function updateTabs(){
-  const deckCounts={};
-  S.subs.forEach(s=>{const d=(s.deck||s.name||'').trim();deckCounts[d]=(deckCounts[d]||0)+1});
-  $('#tabs').innerHTML=S.subs.map(s=>{
-    const d=(s.deck||s.name||'').trim();
-    const shared=deckCounts[d]>1;
-    const tip=`Anki deck: ${d}${shared?` (${deckCounts[d]} tabs share this deck)`:''}`;
-    const showDeck=d&&d!==s.name;
-    return `<button class="tab${s.id===S.cur?' on':''}" data-t="${s.id}" title="${h(tip)}">${h(s.name)}${showDeck?` <span class="tab-sub">(${h(d.split('::').pop())})</span>`:(shared?` <span class="tab-sub">•</span>`:'')}</button>`;
-  }).join('');
+function formatExportTip(exp){
+  if(!exp)return '';
+  const via=exp.via==='apkg'?'.apkg':exp.via==='txt'?'.txt':exp.via==='anki'?'AnkiConnect':'marked complete';
+  const count=Number.isFinite(exp.count)&&exp.count>0?` · ${exp.count} card${exp.count===1?'':'s'}`:'';
+  const when=exp.at?` · ${new Date(exp.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`:'';
+  return `Exported (${via}${count}${when})`;
 }
+
+function updateTabs(){
+  const el=$('#tabs');
+  if(!el)return;
+  const html=S.subs.map(sj=>{
+    const d=(sj.deck||sj.name||'').trim();
+    const total=sj.sessions.length;
+    const done=sj.sessions.filter(x=>x.exported).length;
+    const allDone=total>0&&done===total;
+    const tip=`Anki deck: ${d} · ${total} session${total===1?'':'s'}${done?` (${done} exported)`:''}`;
+    const badge=total>1||done?` <span class="tab-sub${allDone?' all-done':''}">${done?`${done}/${total} ✓`:total}</span>`:'';
+    return `<button class="tab${sj.id===S.cur?' on':''}" data-t="${sj.id}" title="${h(tip)}">${h(sj.name)}${badge}</button>`;
+  }).join('');
+  if(el.dataset.html!==html){el.innerHTML=html;el.dataset.html=html}
+}
+
+function updateSessionTabs(){
+  const el=$('#session-tabs');
+  if(!el)return;
+  const sj=subject();
+  const html=sj.sessions.map(ses=>{
+    const isOn=ses.id===sj.curSession;
+    const isDone=Boolean(ses.exported);
+    const cardCount=ses.cards.length;
+    const tipParts=[ses.name];
+    if(cardCount)tipParts.push(`${cardCount} card${cardCount===1?'':'s'}`);
+    if(isDone)tipParts.push(formatExportTip(ses.exported));
+    const chk=isDone?'<span class="ses-chk" aria-hidden="true">✓</span>':'';
+    const cntBadge=cardCount?`<span class="stab-cnt">${cardCount}</span>`:'';
+    return `<button type="button" class="stab${isOn?' on':''}${isDone?' done':''}" data-s="${ses.id}" title="${h(tipParts.join(' · '))}">${chk}<span class="stab-lbl">${h(ses.name)}</span>${cntBadge}</button>`;
+  }).join('');
+  if(el.dataset.html!==html){el.innerHTML=html;el.dataset.html=html}
+}
+
+function updateSessionExpBar(){
+  const s=sub(),btn=$('#toggle-exp'),info=$('#ses-exp-info');
+  if(btn){
+    btn.classList.toggle('exp-done-btn',Boolean(s.exported));
+    btn.textContent=s.exported?'✓ Exported':'Mark exported';
+    btn.title=s.exported?formatExportTip(s.exported)+' — click to unmark':'Manually mark this session as exported/complete';
+  }
+  if(info){
+    info.textContent=s.exported?formatExportTip(s.exported):'';
+    info.style.display=s.exported?'':'none';
+  }
+}
+
 
 function openModal(el,caption=''){
   const body=$('#modal-body');body.innerHTML='';body.append(el);
@@ -159,20 +202,78 @@ function openModal(el,caption=''){
   $('#modal').classList.add('open');
 }
 
-// New subject / session modal (supports choosing an existing Anki deck and duplicating for another day)
+// New subject modal (if deck already exists, adds a session inside that subject instead of a duplicate tab)
 function updateNewSubHint(){
   const deck=$('#ns-deck').value.trim();
-  const existing=deck?S.subs.filter(x=>(x.deck||x.name||'').trim()===deck):[];
+  const existing=deck?S.subs.find(x=>(x.deck||x.name||'').trim()===deck):null;
   const hint=$('#ns-shared-hint');
-  if(existing.length){
+  const nameLbl=$('#ns-name-lbl');
+  const createBtn=$('#ns-create');
+  if(existing){
     hint.style.display='block';
-    hint.textContent=`"${deck}" is already used by ${existing.map(x=>'"'+x.name+'"').join(', ')}. Creating this adds a separate tab for the same deck so you can add cards on another day without duplicating them in Anki.`;
-    $('#ns-name').placeholder=`${deck} · ${todayStr()}`;
+    hint.textContent=`"${deck}" already has a subject tab ("${existing.name}", ${existing.sessions.length} session${existing.sessions.length===1?'':'s'}). Submitting adds a new session inside it instead of creating a duplicate tab.`;
+    if(nameLbl)nameLbl.innerHTML='Session name <span class="mut">(optional — defaults to today’s date)</span>';
+    $('#ns-name').placeholder=uniqueSessionName(existing);
+    if(createBtn)createBtn.textContent='Add session';
   }else{
     hint.style.display='none';
+    if(nameLbl)nameLbl.innerHTML='Subject name <span class="mut">(optional — defaults to deck name)</span>';
     $('#ns-name').placeholder=deck||'Defaults to deck name';
+    if(createBtn)createBtn.textContent='Create';
   }
 }
+
+function openNewSubModal(prefillDeck='',prefillName=''){
+  const pick=$('#ns-deck-pick'),deckIn=$('#ns-deck'),nameIn=$('#ns-name'),hint=$('#ns-deck-hint');
+  if(S.anki.enabled&&AC.connected&&AC.decks.length){
+    pick.style.display='';
+    pick.innerHTML=`<option value="__new__">+ Create / type new deck name…</option>`+AC.decks.map(d=>`<option value="${h(d)}">${h(d)}</option>`).join('');
+    hint.textContent='(pick from Anki or type a new one)';
+    const initial=prefillDeck||'';
+    pick.value=AC.decks.includes(initial)?initial:'__new__';
+    deckIn.value=initial;
+  }else{
+    pick.style.display='none';
+    hint.textContent=S.anki.enabled?'(connect AnkiConnect for dropdown)':'(optional: enable AnkiConnect in top bar to pick existing decks)';
+    deckIn.value=prefillDeck;
+  }
+  nameIn.value=prefillName;
+  updateNewSubHint();
+  $('#ns-modal').classList.add('open');
+  setTimeout(()=>{if(prefillDeck&&!prefillName)nameIn.focus();else deckIn.focus();deckIn.select&&!prefillDeck&&deckIn.select()},20);
+}
+
+const submitNewSub=()=>{
+  const rawDeck=$('#ns-deck').value.trim();
+  const rawName=$('#ns-name').value.trim();
+  const deck=rawDeck||rawName||('Subject '+(S.subs.length+1));
+  const existing=S.subs.find(x=>(x.deck||x.name||'').trim()===deck);
+  if(existing){
+    const curSes=existing.sessions.find(x=>x.id===existing.curSession)||existing.sessions[0];
+    const sesName=rawName||uniqueSessionName(existing);
+    const ses=createSession(sesName,curSes?.size??25,curSes?.overlap??3);
+    existing.sessions.push(ses);
+    existing.curSession=ses.id;
+    S.cur=existing.id;
+    setActiveCard(null);
+    save();
+    $('#ns-modal').classList.remove('open');
+    render();
+    toast(`Added session "${ses.name}" to ${existing.name}.`,'ok');
+    if(S.anki.enabled&&AC.connected)syncDeck(deck);
+    return;
+  }
+  const name=rawName||deck;
+  const sj=createSubject(name,deck,defaultPromptCfg(),'Day 1');
+  S.subs.push(sj);
+  S.cur=sj.id;
+  setActiveCard(null);
+  save();
+  $('#ns-modal').classList.remove('open');
+  render();
+  if(S.anki.enabled&&AC.connected)syncDeck(deck);
+};
+
 
 function uniqueTabName(base){
   const used=new Set(S.subs.map(s=>s.name));
@@ -203,20 +304,6 @@ function openNewSubModal(prefillDeck='',prefillName=''){
   $('#ns-modal').classList.add('open');
   setTimeout(()=>{if(prefillDeck&&!prefillName)nameIn.focus();else deckIn.focus();deckIn.select&&!prefillDeck&&deckIn.select()},20);
 }
-
-const submitNewSub=()=>{
-  const rawDeck=$('#ns-deck').value.trim();
-  const rawName=$('#ns-name').value.trim();
-  const deck=rawDeck||rawName||('Subject '+(S.subs.length+1));
-  const name=rawName||uniqueTabName(deck);
-  const donor=S.subs.find(x=>(x.deck||x.name||'').trim()===deck);
-  const promptCfg=normalizePromptCfg(donor?.promptCfg);
-  const s={id:uid(),name,deck,files:[],size:25,overlap:3,customBreaks:false,breaks:[],promptCfg,cards:[]};
-  S.subs.push(s);S.cur=s.id;save();
-  $('#ns-modal').classList.remove('open');
-  render();
-  if(S.anki.enabled&&AC.connected)syncDeck(deck);
-};
 
 function renderSlideNavHtml(s,bs){
   const total=totalDeckSlides(s);
@@ -308,9 +395,9 @@ const PROMPT_PRESETS=[
   {label:'Clinical / real-world focus',text:'Emphasize clinical presentations, practical applications, and real-world examples.'}
 ];
 
-function renderPromptSummaryHtml(s){
+function renderPromptSummaryHtml(subj=subject()){
   if(S.prompt)return '<span class="pcfg-pill warn">Raw template active</span>';
-  const cfg=normalizePromptCfg(s.promptCfg);
+  const cfg=normalizePromptCfg(subj.promptCfg);
   const len=PROMPT_LENGTHS.find(x=>x.id===cfg.length)?.label||'Concise';
   const foc=PROMPT_FOCUS_LEVELS.find(x=>x.id===cfg.focus)?.label||'Mostly concepts';
   const qty=PROMPT_QUANTITIES.find(x=>x.id===cfg.quantity)?.label||'Standard';
@@ -326,17 +413,17 @@ function renderPromptSummaryHtml(s){
   return pills.join('');
 }
 
-function renderPromptCfgHtml(s){
-  const cfg=normalizePromptCfg(s.promptCfg);
+function renderPromptCfgHtml(subj=subject()){
+  const cfg=normalizePromptCfg(subj.promptCfg);
   const rawActive=Boolean(S.prompt);
   const seg=(group,items,cur)=>`<div class="seg" role="group" data-pcg="${group}">${items.map(it=>`<button type="button" class="seg-btn${it.id===cur?' on':''}" data-pcg="${group}" data-pcv="${it.id}">${h(it.label)}</button>`).join('')}</div>`;
   return `
   <details open id="pcfg-box" class="pcfg-box">
-    <summary><span>Prompt &amp; card style</span><span id="pcfg-sum" class="pcfg-sum">${renderPromptSummaryHtml(s)}</span></summary>
+    <summary><span>Prompt &amp; card style</span><span id="pcfg-sum" class="pcfg-sum">${renderPromptSummaryHtml(subj)}</span></summary>
     <div class="pcfg-body${rawActive?' is-paused':''}">
       ${rawActive?`<div class="pcfg-raw-banner"><span>Custom raw prompt template is active — guided settings below are paused.</span><button type="button" id="rp-top">Use guided settings</button></div>`:''}
       <div class="pcfg-custom">
-        <label class="pcfg-lbl" for="pc-custom">Custom instructions for this subject <span class="mut">(optional — highest priority)</span></label>
+        <label class="pcfg-lbl" for="pc-custom">Custom instructions for this subject <span class="mut">(shared across all sessions · highest priority)</span></label>
         <textarea id="pc-custom" rows="2" placeholder='e.g. "No formulas to learn because formulas are given in the exam. Focus on clinical applications."'>${h(cfg.custom)}</textarea>
         <div class="preset-row">
           <span class="mut">Quick add:</span>
@@ -382,7 +469,7 @@ function renderPromptCfgHtml(s){
       <div class="pcfg-foot">
         <button type="button" id="pc-reset">Reset settings</button>
         <details class="raw-pr"><summary class="mut">Advanced: Raw prompt template (editable)</summary>
-          <textarea id="pr" style="width:100%;height:190px;font-size:12px;margin-top:8px">${h(P(s))}</textarea>
+          <textarea id="pr" style="width:100%;height:190px;font-size:12px;margin-top:8px">${h(P(subj))}</textarea>
           <button type="button" id="rp" style="margin-top:6px">Reset raw template</button>
         </details>
       </div>
@@ -390,10 +477,10 @@ function renderPromptCfgHtml(s){
   </details>`;
 }
 
-function syncPromptCfgUI(s){
-  const cfg=normalizePromptCfg(s.promptCfg);
+function syncPromptCfgUI(subj=subject()){
+  const cfg=normalizePromptCfg(subj.promptCfg);
   const sum=$('#pcfg-sum');
-  if(sum)sum.innerHTML=renderPromptSummaryHtml(s);
+  if(sum)sum.innerHTML=renderPromptSummaryHtml(subj);
   ['focus','length','quantity','frontStyle'].forEach(g=>{
     document.querySelectorAll(`.seg-btn[data-pcg="${g}"]`).forEach(btn=>{
       btn.classList.toggle('on',btn.dataset.pcv===cfg[g]);
@@ -426,14 +513,20 @@ export function render(){
   const prevNavScroll=$('#slide-nav')?.scrollTop||0;
   const pcfgOpen=$('#pcfg-box')?$('#pcfg-box').open:true;
   updateTabs();
-  const s=sub(),bs=batches(s);
+  updateSessionTabs();
+  const sj=subject(),s=sub(),bs=batches(s);
   $('#setup').innerHTML=`
   <div class="bar">
-    <label class="fld-lbl"><span class="mut">Tab</span> <input type="text" id="nm" value="${h(s.name)}" title="Tab label for this session"></label>
-    <label class="fld-lbl"><span class="mut">Anki deck</span> <input type="text" id="dk" list="anki-deck-list" value="${h(s.deck)}" placeholder="e.g. Uni::Math" title="Target Anki deck (use :: for subdecks)"></label>
-    <button type="button" id="dupday" title="Add another session tab for this same Anki deck (e.g. another day)">+ New day</button>
-    <button type="button" id="delsub">Delete tab</button>
+    <label class="fld-lbl"><span class="mut">Subject</span> <input type="text" id="subj-nm" value="${h(sj.name)}" title="Subject name shown in top tabs"></label>
+    <label class="fld-lbl"><span class="mut">Anki deck</span> <input type="text" id="dk" list="anki-deck-list" value="${h(sj.deck)}" placeholder="e.g. Uni::Math" title="Target Anki deck for all sessions in this subject (use :: for subdecks)"></label>
+    <button type="button" id="delsub" title="Delete this subject and all of its sessions">Delete subject</button>
     <span id="deck-meta" class="mut"></span>
+  </div>
+  <div class="bar ses-meta-bar">
+    <label class="fld-lbl"><span class="mut">Session</span> <input type="text" id="nm" value="${h(s.name)}" title="Label for the currently selected session (e.g. date or lecture)"></label>
+    <button type="button" id="toggle-exp" class="${s.exported?'exp-done-btn':''}" title="${s.exported?h(formatExportTip(s.exported)+' — click to unmark'):'Manually mark this session as exported/complete'}">${s.exported?'✓ Exported':'Mark exported'}</button>
+    <button type="button" id="delsess" title="${sj.sessions.length>1?'Delete only this session':'Clear this session and start fresh'}">${sj.sessions.length>1?'Delete session':'Clear session'}</button>
+    <span id="ses-exp-info" class="mut ses-exp-info" style="${s.exported?'':'display:none'}">${s.exported?h(formatExportTip(s.exported)):''}</span>
   </div>
   <details open><summary>1 · Upload slides</summary>
     <p><label class="btn p" for="up">Add PDF(s)</label><input id="up" type="file" accept="application/pdf" multiple hidden> <span id="ups" class="mut"></span></p>
@@ -444,7 +537,7 @@ export function render(){
       <span>${s.customBreaks?'(Custom chapter borders active — changing batch size preserves them)':'(25 slides + 3 overlap works well)'}</span>
     </div>
   </details>
-  ${renderPromptCfgHtml(s)}
+  ${renderPromptCfgHtml(sj)}
   <details open><summary>2 · Batches &amp; chapter borders</summary>
     <div class="batch-bar">
       <span id="deck-txt-stats" class="mut">${s.files.length?'Extracting slide text…':'Add a PDF to extract full-deck text.'}</span>
@@ -485,6 +578,7 @@ export function render(){
   loadAndPopulateTexts(s);
   if(S.anki.enabled&&AC.connected)syncDeck(currentDeck());
 }
+
 
 function cardEl(c,s=sub(),bs=batches(s)){
   const gPages=cardGlobalPages(s,c),isMulti=gPages.length>1;
@@ -831,7 +925,11 @@ export function upd(){
   $('#cnt').textContent=cntText;
   $('#dlapkg').disabled=$('#dltxt').disabled=!n;
   $('#all').disabled=$('#none').disabled=!s.cards.length;
+  updateTabs();
+  updateSessionTabs();
+  updateSessionExpBar();
 }
+
 
 async function copyText(t,btn){
   let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
@@ -898,7 +996,7 @@ export function initUIListeners(){
   };
 
   setupEl.addEventListener('click',async e=>{
-    const t=e.target,s=sub();
+    const t=e.target,sj=subject(),s=sub();
     const thumbEl=t.closest('.s-thumb');
     const splitEl=t.closest('[data-split]');
     if(t.dataset.rm){
@@ -910,49 +1008,72 @@ export function initUIListeners(){
       save();render();
     }
     else if(t.id==='rp'||t.id==='rp-top'){S.prompt='';save();render()}
-    else if(t.id==='pc-reset'){s.promptCfg=defaultPromptCfg();save();syncPromptCfgUI(s);const ta=$('#pc-custom');if(ta)ta.value='';toast('Prompt settings reset to defaults.','ok')}
+    else if(t.id==='pc-reset'){sj.promptCfg=defaultPromptCfg();save();syncPromptCfgUI(sj);const ta=$('#pc-custom');if(ta)ta.value='';toast('Prompt settings reset to defaults.','ok')}
     else if(t.closest('.seg-btn[data-pcg]')){
       const btn=t.closest('.seg-btn[data-pcg]');
       const g=btn.dataset.pcg,v=btn.dataset.pcv;
-      s.promptCfg=normalizePromptCfg(s.promptCfg);
-      s.promptCfg[g]=v;
-      save();syncPromptCfgUI(s);
+      sj.promptCfg=normalizePromptCfg(sj.promptCfg);
+      sj.promptCfg[g]=v;
+      save();syncPromptCfgUI(sj);
     }
     else if(t.closest('.type-pill[data-ptype]')){
       const btn=t.closest('.type-pill[data-ptype]');
       const id=btn.dataset.ptype;
-      s.promptCfg=normalizePromptCfg(s.promptCfg);
-      const cur=Boolean(s.promptCfg.types[id]);
-      if(cur&&Object.values(s.promptCfg.types).filter(Boolean).length<=1){
+      sj.promptCfg=normalizePromptCfg(sj.promptCfg);
+      const cur=Boolean(sj.promptCfg.types[id]);
+      if(cur&&Object.values(sj.promptCfg.types).filter(Boolean).length<=1){
         toast('Keep at least one card type enabled.','warn');
         return;
       }
-      s.promptCfg.types[id]=!cur;
-      save();syncPromptCfgUI(s);
+      sj.promptCfg.types[id]=!cur;
+      save();syncPromptCfgUI(sj);
     }
     else if(t.closest('.preset-chip[data-preset]')){
       const btn=t.closest('.preset-chip[data-preset]');
       const p=PROMPT_PRESETS[+btn.dataset.preset];
       if(!p)return;
-      s.promptCfg=normalizePromptCfg(s.promptCfg);
-      let txt=s.promptCfg.custom||'';
+      sj.promptCfg=normalizePromptCfg(sj.promptCfg);
+      let txt=sj.promptCfg.custom||'';
       if(txt.includes(p.text)){
         txt=txt.split('\n').map(l=>l.trim()).filter(l=>l&&l!==p.text).join('\n');
         if(txt.includes(p.text))txt=txt.replace(p.text,'').trim();
       }else{
         txt=txt.trim()?txt.trim()+'\n'+p.text:p.text;
       }
-      s.promptCfg.custom=txt;
+      sj.promptCfg.custom=txt;
       const ta=$('#pc-custom');if(ta)ta.value=txt;
-      save();syncPromptCfgUI(s);
+      save();syncPromptCfgUI(sj);
     }
-    else if(t.id==='dupday'){openNewSubModal(currentDeck(),uniqueTabName(currentDeck()))}
-    else if(t.id==='delsub'){
-      if(!confirm('Delete tab "'+s.name+'" with its PDFs and cards? (Your Anki deck is untouched.)'))return;
+    else if(t.id==='toggle-exp'){
+      if(s.exported)clearSessionExported(s);
+      else markSessionExported('manual',null,s);
+      updateTabs();updateSessionTabs();updateSessionExpBar();
+    }
+    else if(t.id==='delsess'){
+      const onlyOne=sj.sessions.length<=1;
+      const msg=onlyOne
+        ?`Clear session "${s.name}"? It is the only session in "${sj.name}", so it will be replaced with an empty Day 1 session.`
+        :`Delete session "${s.name}" with its PDFs and cards? (Your Anki deck and other sessions are untouched.)`;
+      if(!confirm(msg))return;
       s.cards.forEach(removeCardImages);
-      s.files.forEach(f=>removeFileStorage(f.id));S.subs=S.subs.filter(x=>x!==s);
-      if(!S.subs.length)S.subs.push({id:uid(),name:'Subject 1',deck:'Subject 1',files:[],size:25,overlap:3,customBreaks:false,breaks:[],promptCfg:defaultPromptCfg(),cards:[]});
-      S.cur=S.subs[0].id;save();render();
+      s.files.forEach(f=>removeFileStorage(f.id));
+      sj.sessions=sj.sessions.filter(x=>x!==s);
+      if(!sj.sessions.length)sj.sessions.push(createSession('Day 1',s.size,s.overlap));
+      sj.curSession=sj.sessions[0].id;
+      setActiveCard(null);
+      save();render();
+    }
+    else if(t.id==='delsub'){
+      if(!confirm(`Delete subject "${sj.name}" and all ${sj.sessions.length} session(s) with their PDFs and cards? (Your Anki deck is untouched.)`))return;
+      sj.sessions.forEach(ses=>{
+        ses.cards.forEach(removeCardImages);
+        ses.files.forEach(f=>removeFileStorage(f.id));
+      });
+      S.subs=S.subs.filter(x=>x!==sj);
+      if(!S.subs.length)S.subs.push(createSubject('Subject 1','Subject 1',defaultPromptCfg(),'Day 1'));
+      S.cur=S.subs[0].id;
+      setActiveCard(null);
+      save();render();
     }
     else if(t.id==='reset-borders'){
       const hasPasted=s.cards.some(c=>c.k!=='manual');
@@ -1004,7 +1125,7 @@ export function initUIListeners(){
       if(a!=='preview')t.textContent='Preparing…';
       try{
         const texts=await getTabTexts(s);
-        const fullPrompt=buildBatchPrompt(b,texts,P());
+        const fullPrompt=buildBatchPrompt(b,texts,P(sj));
         if(a==='preview'){
           const wrap=document.createElement('div');wrap.className='pr-prev';
           const tok=Math.round(fullPrompt.length/4);
@@ -1079,21 +1200,22 @@ export function initUIListeners(){
   });
 
   setupEl.addEventListener('change',async e=>{
-    const t=e.target,s=sub();
+    const t=e.target,sj=subject(),s=sub();
     if(t.id==='pr'){
-      const def=buildBasePrompt(s.promptCfg);
+      const def=buildBasePrompt(sj.promptCfg);
       S.prompt=t.value.trim()===def.trim()?'':t.value;
       save();render();
     }
     else if(t.id==='pc-recall'){
-      s.promptCfg=normalizePromptCfg(s.promptCfg);
-      s.promptCfg.recallOnly=t.checked;
-      save();syncPromptCfgUI(s);
+      sj.promptCfg=normalizePromptCfg(sj.promptCfg);
+      sj.promptCfg.recallOnly=t.checked;
+      save();syncPromptCfgUI(sj);
     }
-    else if(t.id==='nm'){s.name=t.value.trim()||'Subject';save();updateTabs()}
+    else if(t.id==='subj-nm'){sj.name=t.value.trim()||'Subject';save();updateTabs()}
+    else if(t.id==='nm'){s.name=t.value.trim()||'Session';save();updateSessionTabs()}
     else if(t.id==='dk'){
       clearTimeout(deckSyncTimer);
-      s.deck=t.value.trim()||s.name||'Slides Deck';
+      sj.deck=t.value.trim()||sj.name||'Slides Deck';
       save();updateTabs();updateDeckMeta();refreshAllCardIndicators();upd();
       if(S.anki.enabled&&AC.connected)syncDeck(currentDeck());
     }
@@ -1121,14 +1243,14 @@ export function initUIListeners(){
   setupEl.addEventListener('input',e=>{
     const t=e.target;
     if(t.id==='pc-custom'){
-      const s=sub();
-      s.promptCfg=normalizePromptCfg(s.promptCfg);
-      s.promptCfg.custom=t.value;
-      save();syncPromptCfgUI(s);
+      const sj=subject();
+      sj.promptCfg=normalizePromptCfg(sj.promptCfg);
+      sj.promptCfg.custom=t.value;
+      save();syncPromptCfgUI(sj);
       return;
     }
     if(t.id==='dk'){
-      const s=sub();s.deck=t.value.trim()||s.name||'Slides Deck';
+      const sj=subject();sj.deck=t.value.trim()||sj.name||'Slides Deck';
       save();updateTabs();updateDeckMeta();refreshAllCardIndicators();upd();
       clearTimeout(deckSyncTimer);
       if(S.anki.enabled&&AC.connected)deckSyncTimer=setTimeout(()=>syncDeck(currentDeck()),450);
@@ -1157,14 +1279,29 @@ export function initUIListeners(){
             if(blob){await addImageToCard(item.c,blob,'back');attached++}
           }
         }
-        if(attached)review();
+        if(attached&&sub()===s)review();
       })();
     }
   });
 
   $('#tabs').onclick=e=>{
     const btn=e.target.closest('[data-t]');
-    if(btn){S.cur=btn.dataset.t;save();render()}
+    if(btn&&btn.dataset.t!==S.cur){S.cur=btn.dataset.t;setActiveCard(null);save();render()}
+  };
+  $('#session-tabs').onclick=e=>{
+    const btn=e.target.closest('[data-s]');
+    if(!btn)return;
+    const sj=subject();
+    if(btn.dataset.s!==sj.curSession){sj.curSession=btn.dataset.s;setActiveCard(null);save();render()}
+  };
+  $('#dupday').onclick=()=>{
+    const sj=subject(),cur=sub();
+    const ses=createSession(uniqueSessionName(sj),cur.size,cur.overlap);
+    sj.sessions.push(ses);
+    sj.curSession=ses.id;
+    setActiveCard(null);
+    save();render();
+    toast(`Added session "${ses.name}" to ${sj.name}.`,'ok');
   };
   $('#addsub').onclick=()=>openNewSubModal('','');
   $('#only').onchange=review;
