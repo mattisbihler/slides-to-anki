@@ -243,7 +243,7 @@ export function buildBatchPrompt(b,slideTexts,basePrompt=PROMPT){
 
   const header=[
     `BATCH IDENTITY`,
-    `Batch ${b.index} of ${b.totalBatches} · Target: Original ${fmtRange(b.targetStart,b.targetEnd,'Slide')} · Total deck: ${b.totalSlides} slides`,
+    `Batch ${b.index} · Target: Original ${fmtRange(b.targetStart,b.targetEnd,'Slide')} · Total deck: ${b.totalSlides} slides`,
     ``,
     `ATTACHED PDF PAGE MAPPING`,
     ...mapLines,

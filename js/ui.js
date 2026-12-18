@@ -293,15 +293,11 @@ function renderSlideNavHtml(s,bs){
   bs.forEach((b,bi)=>{
     const col=batchColor(bi);
     const targetCount=b.targetEnd-b.targetStart+1;
-    const winTxt=b.exportStart===b.targetStart&&b.exportEnd===b.targetEnd
-      ?`Slides ${b.targetStart}–${b.targetEnd}`
-      :`Export: Slides ${b.exportStart}–${b.exportEnd}`;
     if(bi===0){
       parts.push(`<div class="batch-hdr locked" style="--bc:${col}">
         <span class="b-dot"></span>
         <div class="b-info">
-          <b>Batch ${b.index} of ${b.totalBatches}</b> · Slides ${b.targetStart}–${b.targetEnd} (${targetCount})
-          <span class="mut"> · ${winTxt}</span>
+          <b>Batch ${b.index}</b> · Slides ${b.targetStart}–${b.targetEnd} (${targetCount})
         </div>
       </div>`);
     }else{
@@ -313,8 +309,7 @@ function renderSlideNavHtml(s,bs){
         <span class="drag-hdl" title="Drag to move border">⋮⋮</span>
         <span class="b-dot"></span>
         <div class="b-info">
-          <b>Batch ${b.index} of ${b.totalBatches}</b> · Slides ${b.targetStart}–${b.targetEnd} (${targetCount})
-          <span class="mut"> · ${winTxt}</span>
+          <b>Batch ${b.index}</b> · Slides ${b.targetStart}–${b.targetEnd} (${targetCount})
         </div>
         <div class="b-ctrls">
           <button type="button" data-nudge="-1" data-bi="${brkIdx}" ${canUp?'':'disabled'} title="Move border up 1 slide (Batch ${prev.index} ends at ${prev.targetEnd-1})">▲</button>
@@ -539,15 +534,15 @@ export function render(){
         <p class="mut" style="margin:0 0 8px">Copy the prompt and PDF slice for each batch, then paste the JSON answer.</p>
         ${bs.map((b,i)=>`<div class="bt" data-i="${i}" style="--bc:${batchColor(i)}">
           <div class="bt-hdr">
-            <b>Batch ${b.index} of ${b.totalBatches} · Slides ${b.targetStart}–${b.targetEnd}</b>
-            <span class="mut bt-win">PDF slice: Slides ${b.exportStart}–${b.exportEnd} (${b.slicePages}p)</span>
+            <b>Batch ${b.index} · Slides ${b.targetStart}–${b.targetEnd}</b>
+            <span class="mut bt-win">${b.slicePages} slides</span>
           </div>
           <div class="bt-acts">
             <button class="p" data-a="both">Prompt + PDF</button>
             <button data-a="cp">Prompt</button>
             <button data-a="pdf">PDF</button>
-            <span class="st">${cnt(s,b)}</span>
             <textarea placeholder="Paste JSON answer here" aria-label="Paste JSON answer here"></textarea>
+            <span class="st">${cnt(s,b)}</span>
           </div>
         </div>`).join('')}
       </div>
@@ -1118,7 +1113,7 @@ export function initUIListeners(){
         if(a==='preview'){
           const wrap=document.createElement('div');wrap.className='pr-prev';
           const tok=Math.round(fullPrompt.length/4);
-          wrap.innerHTML=`<div class="pr-prev-bar"><b>Batch ${b.index} of ${b.totalBatches} · Slides ${b.targetStart}–${b.targetEnd}</b> <span class="mut">${fullPrompt.length.toLocaleString()} chars (~${tok.toLocaleString()} tokens)</span> <button type="button" class="p">Copy prompt</button></div><textarea readonly></textarea>`;
+          wrap.innerHTML=`<div class="pr-prev-bar"><b>Batch ${b.index} · Slides ${b.targetStart}–${b.targetEnd}</b> <span class="mut">${fullPrompt.length.toLocaleString()} chars (~${tok.toLocaleString()} tokens)</span> <button type="button" class="p">Copy prompt</button></div><textarea readonly></textarea>`;
           wrap.querySelector('textarea').value=fullPrompt;
           const cpBtn=wrap.querySelector('button');
           cpBtn.onclick=()=>copyText(fullPrompt,cpBtn);
