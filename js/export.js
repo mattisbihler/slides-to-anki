@@ -7,7 +7,7 @@ import { get } from './storage.js';
 export function buildCardSides(c){
   let front=htmlForAnki(c.front);
   let back=htmlForAnki(c.back);
-  if(c.extra)back+=`<br><br><b>Extra context:</b> ${htmlForAnki(c.extra)}`;
+  if(c.extra)back+=`<div style="margin-top:1em;padding-top:.7em;border-top:1px solid #ccc;font-size:.85em;color:#777"><b>Extra context:</b> ${htmlForAnki(c.extra)}</div>`;
   (c.imgs||[]).forEach(im=>{
     const tag=`<br><img src="${im.name}">`;
     if(im.side==='front')front+=tag;else back+=tag;
