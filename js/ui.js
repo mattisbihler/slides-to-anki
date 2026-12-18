@@ -400,7 +400,7 @@ function renderPromptCfgHtml(subj=subject()){
   const seg=(group,items,cur)=>`<div class="seg" role="group" data-pcg="${group}">${items.map(it=>`<button type="button" class="seg-btn${it.id===cur?' on':''}" data-pcg="${group}" data-pcv="${it.id}">${h(it.label)}</button>`).join('')}</div>`;
   return `
   <details open id="pcfg-box" class="pcfg-box">
-    <summary><span>Prompt &amp; card style</span><span id="pcfg-sum" class="pcfg-sum">${renderPromptSummaryHtml(subj)}</span></summary>
+    <summary><span>Prompt &amp; card style</span><span class="pcfg-shared">Shared across all sessions</span><span id="pcfg-sum" class="pcfg-sum">${renderPromptSummaryHtml(subj)}</span></summary>
     <div class="pcfg-body${rawActive?' is-paused':''}">
       ${rawActive?`<div class="pcfg-raw-banner"><span>Custom raw prompt template is active — guided settings below are paused.</span><button type="button" id="rp-top">Use guided settings</button></div>`:''}
       <div class="pcfg-custom">
@@ -500,6 +500,7 @@ export function render(){
   updateTabs();
   updateSessionTabs();
   const sj=subject(),s=sub(),bs=batches(s);
+  $('#subject-settings').innerHTML=renderPromptCfgHtml(sj);
   $('#setup').innerHTML=`
   <div class="bar">
     <label class="fld-lbl"><span class="mut">Subject</span> <input type="text" id="subj-nm" value="${h(sj.name)}" title="Subject name shown in top tabs"></label>
@@ -522,7 +523,6 @@ export function render(){
       <span>${s.customBreaks?'(Custom chapter borders active — changing batch size preserves them)':'(25 slides + 3 overlap works well)'}</span>
     </div>
   </details>
-  ${renderPromptCfgHtml(sj)}
   <details open><summary>2 · Batches &amp; chapter borders</summary>
     <div class="batch-bar">
       <span id="deck-txt-stats" class="mut">${s.files.length?'Extracting slide text…':'Add a PDF to extract full-deck text.'}</span>
@@ -911,6 +911,7 @@ export function upd(){
   }
   $('#cnt').textContent=cntText;
   $('#dlapkg').disabled=$('#dltxt').disabled=!n;
+  $('#delete-selected').disabled=!n;
   $('#all').disabled=$('#none').disabled=!s.cards.length;
   updateTabs();
   updateSessionTabs();
@@ -965,7 +966,7 @@ export function initUIListeners(){
     }
   });
 
-  const setupEl=$('#setup');
+  const setupEl=$('main');
   let deckSyncTimer=null;
   let dragBreakIdx=null;
 
@@ -1307,6 +1308,17 @@ export function initUIListeners(){
   const setAll=v=>{sub().cards.forEach(c=>c.on=v);save();review()};
   $('#all').onclick=()=>setAll(true);
   $('#none').onclick=()=>setAll(false);
+  $('#delete-selected').onclick=()=>{
+    const s=sub(),selected=s.cards.filter(c=>c.on);
+    if(!selected.length)return;
+    const noun=selected.length===1?'card':'cards';
+    if(!confirm(`Delete ${selected.length} selected ${noun}? This also removes their attached screenshots.`))return;
+    const ids=new Set(selected.map(c=>c.id));
+    selected.forEach(removeCardImages);
+    if(ids.has(getActiveCard()?.id))setActiveCard(null);
+    s.cards=s.cards.filter(c=>!ids.has(c.id));
+    save();review();
+  };
   $('#selnew').onclick=()=>{
     const deck=currentDeck();
     sub().cards.forEach(c=>{const st=cardAnkiStatus(c,deck);c.on=st!=='exact'&&st!=='front'});
