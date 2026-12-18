@@ -9,7 +9,7 @@ export function buildCardSides(c){
   let back=htmlForAnki(c.back);
   if(c.extra)back+=`<div style="margin-top:1em;padding-top:.7em;border-top:1px solid #ccc;font-size:.85em;color:#777"><b>Extra context:</b> ${htmlForAnki(c.extra)}</div>`;
   (c.imgs||[]).forEach(im=>{
-    const tag=`<br><img src="${im.name}">`;
+    const tag=`<br><img src="${im.name}" style="max-width:90%;max-height:55vh;width:auto;height:auto;object-fit:contain">`;
     if(im.side==='front')front+=tag;else back+=tag;
   });
   return{front,back};
@@ -67,7 +67,7 @@ export function initExportListeners({onUpdate}){
         id:modelId,name:'Basic (Slides Picker)',type:0,mod:nowSec,usn:-1,sortf:0,did:deckId,
         tmpls:[{name:'Card 1',ord:0,qfmt:'{{Front}}',afmt:'{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}',bqfmt:'',bafmt:'',did:null,bfont:'',bsize:0}],
         flds:[{name:'Front',ord:0,sticky:false,rtl:false,font:'Arial',size:20,media:[]},{name:'Back',ord:1,sticky:false,rtl:false,font:'Arial',size:20,media:[]}],
-        css:'.card {\n font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;\n font-size: 19px;\n line-height: 1.5;\n text-align: center;\n color: #1c1c1a;\n background-color: #ffffff;\n}\n.nightMode.card { color: #ececea; background-color: #1f1f22; }\nimg { max-width: 100%; height: auto; border-radius: 8px; margin-top: 10px; }\nul, ol { text-align: left; display: inline-block; margin: 6px auto; }',
+        css:'.card {\n font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;\n font-size: 19px;\n line-height: 1.5;\n text-align: center;\n color: #1c1c1a;\n background-color: #ffffff;\n}\n.nightMode.card { color: #ececea; background-color: #1f1f22; }\nimg { max-width: 90%; max-height: 55vh; width: auto; height: auto; object-fit: contain; border-radius: 8px; margin-top: 10px; }\nul, ol { text-align: left; display: inline-block; margin: 6px auto; }',
         latexPre:'\\documentclass[12pt]{article}\n\\special{papersize=3in,5in}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amssymb,amsmath}\n\\pagestyle{empty}\n\\setlength{\\parindent}{0in}\n\\begin{document}\n',
         latexPost:'\\end{document}',latexsvg:false,req:[[0,'any',[0]]]
       }};

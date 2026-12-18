@@ -127,7 +127,35 @@ export async function getImgUrl(imgId){
   imgUrls[imgId]=url;
   return url;
 }
+
+// Keep attached raster images readable while shrinking oversized PNG/PDF captures.
+async function compactImage(blob){
+  if(!['image/png','image/jpeg'].includes(blob.type)||typeof createImageBitmap!=='function')return blob;
+  let bitmap;
+  try{bitmap=await createImageBitmap(blob)}catch(e){return blob}
+  try{
+    const maxSide=1600,scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
+    if(scale===1&&blob.type==='image/jpeg')return blob;
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+
+    // Keep transparent PNGs as PNG; opaque captures compress much better as JPEG.
+    let transparent=false;
+    if(blob.type==='image/png'){
+      const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      for(let i=3;i<pixels.length;i+=4){if(pixels[i]!==255){transparent=true;break}}
+    }
+    const out=await new Promise(resolve=>canvas.toBlob(resolve,transparent?'image/png':'image/jpeg',0.88));
+    return out&&out.size<blob.size?out:blob;
+  }catch(e){return blob}
+  finally{bitmap.close()}
+}
+
 export async function addImageToCard(c,blob,side='back'){
+  blob=await compactImage(blob);
   const id=uid();
   const ext=(blob.type&&blob.type.split('/')[1])||'png';
   const buf=await blob.arrayBuffer();
