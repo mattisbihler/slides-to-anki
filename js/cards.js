@@ -153,7 +153,7 @@ export function parse(t,b,s){
   const cleanStr=x=>String(x||'').replace(/\\(["\\])/g,'$1').trim();
   const sessionTag=String(s.name||'Session').trim().toLowerCase().replace(/[^a-z0-9:]+/g,'-').replace(/^-+|-+$/g,'')||'session';
   const normSlides=raw=>Array.isArray(raw)?raw.map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=max):(raw!=null?parseSlideList(raw,max):[]);
-  const buildCard=(rawSlides,itemFront,itemBack,itemTag,rawImages)=>{
+  const buildCard=(rawSlides,itemFront,itemBack,itemTag,rawImages,itemExtra)=>{
     const globalNums=[...new Set(rawSlides.map(Number))].filter(n=>Number.isFinite(n)&&n>=1&&n<=max).sort((a,c)=>a-c);
     if(!globalNums.length)return;
     const anchorGlobal=globalNums[0];
@@ -162,10 +162,12 @@ export function parse(t,b,s){
     const localPages=globalNums.map(g=>slideToFilePage(s,g)).filter(Boolean).map(x=>x.page);
     const f=sanitizeHtml(cleanStr(itemFront)),k=sanitizeHtml(cleanStr(itemBack));
     if(!f||!k)return;
+    const extra=sanitizeHtml(cleanStr(itemExtra));
     const isOverlap=anchorGlobal<b.targetStart||anchorGlobal>b.targetEnd;
     const imgGlobal=[...new Set(normSlides(rawImages))].sort((a,c)=>a-c);
     const topicTags=cleanStr(itemTag||'').split(/\s+/).filter(Boolean).slice(0,2);
     const card={id:uid(),k:b.k,fid:mapped.fid,page:mapped.page,pages:localPages,globalPages:globalNums,front:f,back:k,tag:[sessionTag,...topicTags].join(' '),on:false,isOverlap,imgs:[]};
+    if(extra)card.extra=extra;
     if(imgGlobal.length)card._pendingSlideImgs=imgGlobal;
     o.push(card);
   };
@@ -182,7 +184,7 @@ export function parse(t,b,s){
             if(!item||typeof item!=='object')return;
             const rawSlides=Array.isArray(item.slides)?item.slides:(item.slides!=null?parseSlideList(item.slides,max):(item.slide!=null?[item.slide]:[]));
             const rawImages=item.images??item.img_slides??item.image_slides;
-            buildCard(rawSlides,item.front,item.back,item.tag,rawImages);
+            buildCard(rawSlides,item.front,item.back,item.tag,rawImages,item.extra);
           });
           if(o.length)return{o,bad:Math.max(0,arr.length-o.length)};
         }
@@ -191,10 +193,10 @@ export function parse(t,b,s){
   }
 
   // 2) Fallback tolerant scanner for partially malformed JSON
-  const re=/"slides?"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*,\s*"front"\s*:\s*"([\s\S]*?)"\s*,\s*"back"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"tag"\s*:\s*"([\s\S]*?)"\s*)?(?:,\s*"(?:images|img_slides|image_slides)"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*)?\}/g;
+  const re=/"slides?"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*,\s*"front"\s*:\s*"([\s\S]*?)"\s*,\s*"back"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"extra"\s*:\s*"([\s\S]*?)"\s*)?(?:,\s*"tag"\s*:\s*"([\s\S]*?)"\s*)?(?:,\s*"(?:images|img_slides|image_slides)"\s*:\s*(\[[^\]]*\]|"[^"]*"|\d+)\s*)?\}/g;
   let m;
   while(m=re.exec(t)){
-    buildCard(parseSlideList(m[1].replace(/[\[\]"]/g,''),max),m[2],m[3],m[4],m[5]?m[5].replace(/[\[\]"]/g,''):null);
+    buildCard(parseSlideList(m[1].replace(/[\[\]"]/g,''),max),m[2],m[3],m[5],m[6]?m[6].replace(/[\[\]"]/g,''):null,m[4]);
   }
   return{o,bad:Math.max(0,(t.match(/"front"\s*:/g)||[]).length-o.length)};
 }

@@ -389,6 +389,7 @@ function renderPromptSummaryHtml(subj=subject()){
     `<span class="pcfg-pill">${typeCount}/${PROMPT_CARD_TYPES.length} types</span>`
   ];
   if(cfg.recallOnly)pills.push('<span class="pcfg-pill on">Must-know recall</span>');
+  if(cfg.extra)pills.push('<span class="pcfg-pill on">Extra context</span>');
   if(cfg.custom.trim())pills.push('<span class="pcfg-pill on">Custom note</span>');
   return pills.join('');
 }
@@ -435,6 +436,10 @@ function renderPromptCfgHtml(subj=subject()){
         <label class="recall-toggle${cfg.recallOnly?' on':''}" title="Skip background fluff, trivia, and lookup details — only generate cards for facts/concepts you must know from the top of your head">
           <input type="checkbox" id="pc-recall"${cfg.recallOnly?' checked':''}>
           <span><b>Top-of-head recall only</b> <span class="mut">— skip trivia, fluff &amp; lookup details</span></span>
+        </label>
+        <label class="recall-toggle${cfg.extra?' on':''}" title="Add a separate optional context field, shown with the answer after reveal">
+          <input type="checkbox" id="pc-extra"${cfg.extra?' checked':''}>
+          <span><b>Extra context</b> <span class="mut">— optional intuition or caveat after the concise answer</span></span>
         </label>
       </div>
       <div class="pcfg-field">
@@ -585,12 +590,13 @@ function cardEl(c,s=sub(),bs=batches(s)){
       </div>
       <div class="f" contenteditable="true" data-ph="Front"></div>
       <div class="b" contenteditable="true" data-ph="Back"></div>
+      ${c.extra?'<div class="x-label">Extra context</div><div class="x" contenteditable="true" data-ph="Extra context"></div>':''}
       <div class="imgs"></div>
       ${isMulti&&thumbItems?`<div class="ms-strip">${thumbItems}</div>`:''}
       <div class="t"></div>
     </div>`;
 
-  const k=d.querySelector('input[type=checkbox]'),f=d.querySelector('.f'),b=d.querySelector('.b'),imgsBox=d.querySelector('.imgs');
+  const k=d.querySelector('input[type=checkbox]'),f=d.querySelector('.f'),b=d.querySelector('.b'),x=d.querySelector('.x'),imgsBox=d.querySelector('.imgs');
   d.querySelector('.t').textContent=c.tag||'';
   k.checked=!!c.on;
   updateCardIndicator(d,c);
@@ -631,6 +637,7 @@ function cardEl(c,s=sub(),bs=batches(s)){
   };
   bindField(f,()=>c.front,v=>{c.front=v});
   bindField(b,()=>c.back,v=>{c.back=v});
+  if(x)bindField(x,()=>c.extra,v=>{c.extra=v});
 
   d.querySelectorAll('[data-fmt]').forEach(btn=>{
     btn.onmousedown=e=>{e.preventDefault();document.execCommand(btn.dataset.fmt,false,null);c.front=serializeCardField(f);c.back=serializeCardField(b);save();updateCardIndicator(d,c);upd()};
@@ -1189,6 +1196,11 @@ export function initUIListeners(){
     else if(t.id==='pc-recall'){
       sj.promptCfg=normalizePromptCfg(sj.promptCfg);
       sj.promptCfg.recallOnly=t.checked;
+      save();syncPromptCfgUI(sj);
+    }
+    else if(t.id==='pc-extra'){
+      sj.promptCfg=normalizePromptCfg(sj.promptCfg);
+      sj.promptCfg.extra=t.checked;
       save();syncPromptCfgUI(sj);
     }
     else if(t.id==='subj-nm'){sj.name=t.value.trim()||'Subject';save();updateTabs()}

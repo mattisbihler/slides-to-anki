@@ -108,6 +108,8 @@ h3{margin:20px 0 6px;font-size:16px}
 .ref-snip{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .card input[type=checkbox]{width:18px;height:18px;margin-top:3px;flex:none;accent-color:var(--ac);cursor:pointer}
 .tx{flex:1;min-width:0}
+.x-label{font-size:11px;font-weight:600;color:var(--mut);margin-top:7px}
+.card .x{font-size:12px;color:var(--mut);border-left:2px solid var(--bd);padding:3px 0 3px 8px;margin-top:3px;min-height:1em}
 .ctop{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
 .badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--bg);border:1px solid var(--bd);color:var(--mut)}
 .badge.multi{background:var(--acb);border-color:var(--ac);color:var(--ac)}
