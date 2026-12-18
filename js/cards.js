@@ -131,12 +131,21 @@ export function cnt(s,b){
 
 export function parseSlideList(raw,max){
   const nums=[];
+  const limit=Number.isFinite(Number(max))?Math.max(0,Math.floor(Number(max))):0;
   String(raw).split(/[,;]+/).forEach(part=>{
     const m=part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
-    if(m){for(let i=+m[1];i<=+m[2];i++)nums.push(i)}
-    else if(/^\d+$/.test(part.trim()))nums.push(+part.trim());
+    if(m){
+      const start=Number(m[1]),end=Number(m[2]);
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end))return;
+      const first=Math.max(1,start),last=Math.min(limit,end);
+      for(let i=first;i<=last;i++)nums.push(i);
+    }
+    else if(/^\d+$/.test(part.trim())){
+      const n=Number(part.trim());
+      if(Number.isSafeInteger(n)&&n>=1&&n<=limit)nums.push(n);
+    }
   });
-  return [...new Set(nums)].filter(n=>n>=1&&n<=max).sort((a,b)=>a-b);
+  return [...new Set(nums)].sort((a,b)=>a-b);
 }
 
 export function parse(t,b,s){

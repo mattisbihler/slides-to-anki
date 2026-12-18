@@ -1211,13 +1211,20 @@ export function initUIListeners(){
     }
     else if(t.id==='up'){
       $('#ups').textContent='Loading PDFs & extracting text…';
-      try{for(const f of t.files){
-        const b=await f.arrayBuffer(),id=uid(),d=await openPdf(b);
-        await put(id,b);
-        await extractAndCacheFileTexts(id,d);
-        s.files.push({id,name:f.name.replace(/\.pdf$/i,''),pages:d.numPages});
-      }}catch(x){$('#ups').textContent='Could not read a PDF.';return}
-      save();render();
+      let added=0;const failed=[];
+      for(const f of t.files){
+        try{
+          const b=await f.arrayBuffer(),id=uid(),d=await openPdf(b);
+          await put(id,b);
+          await extractAndCacheFileTexts(id,d);
+          s.files.push({id,name:f.name.replace(/\.pdf$/i,''),pages:d.numPages});
+          added++;
+        }catch(x){failed.push(f.name)}
+      }
+      if(added){save();render()}
+      $('#ups').textContent=failed.length
+        ?`${added} PDF${added===1?'':'s'} loaded; could not read: ${failed.join(', ')}`
+        :`${added} PDF${added===1?'':'s'} loaded.`;
     }
   });
   setupEl.addEventListener('input',e=>{
