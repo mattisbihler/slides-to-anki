@@ -149,6 +149,7 @@ Return ONLY one valid JSON array, nothing else (no intro, no closing remark, no 
 - slides = array of 1-based page numbers inside the attached PDF (first page = 1). Ignore slide numbers printed on the slides. Use [12] for single-slide concepts and [12, 13] or [12, 14, 15] whenever a concept, comparison, argument, or process spans multiple slides.
 `+imagesRule+String.raw`
 - Put each card object on its own line.
+- tag = one or two short, descriptive topic tags, separated by spaces. Do not include the session name; the app adds it as the first tag.
 - JSON escaping: write every double quote inside a string as \" and every backslash as \\ (so LaTeX \( becomes \\( ). Avoid double quotes inside cards where possible.
 - HTML formatting (encouraged!): use <b>...</b> to highlight key terms, core conclusions, and distinctions; use <i>...</i> for subtle emphasis; use <br> for line breaks (never real newlines); use <ul><li>...</li></ul> or • for structured lists. No other HTML tags.
 - Math in MathJax style: \\( ... \\) inline, \\[ ... \\] for display (backslashes doubled because of JSON). Never use $...$ or $$...$$, never <anki-mathjax> tags.

@@ -142,6 +142,7 @@ export function parseSlideList(raw,max){
 export function parse(t,b,s){
   const o=[],max=b.totalSlides||totalDeckSlides(s);
   const cleanStr=x=>String(x||'').replace(/\\(["\\])/g,'$1').trim();
+  const sessionTag=String(s.name||'Session').trim().toLowerCase().replace(/[^a-z0-9:]+/g,'-').replace(/^-+|-+$/g,'')||'session';
   const normSlides=raw=>Array.isArray(raw)?raw.map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=max):(raw!=null?parseSlideList(raw,max):[]);
   const buildCard=(rawSlides,itemFront,itemBack,itemTag,rawImages)=>{
     const globalNums=[...new Set(rawSlides.map(Number))].filter(n=>Number.isFinite(n)&&n>=1&&n<=max).sort((a,c)=>a-c);
@@ -154,7 +155,8 @@ export function parse(t,b,s){
     if(!f||!k)return;
     const isOverlap=anchorGlobal<b.targetStart||anchorGlobal>b.targetEnd;
     const imgGlobal=[...new Set(normSlides(rawImages))].sort((a,c)=>a-c);
-    const card={id:uid(),k:b.k,fid:mapped.fid,page:mapped.page,pages:localPages,globalPages:globalNums,front:f,back:k,tag:cleanStr(itemTag||''),on:false,isOverlap,imgs:[]};
+    const topicTags=cleanStr(itemTag||'').split(/\s+/).filter(Boolean).slice(0,2);
+    const card={id:uid(),k:b.k,fid:mapped.fid,page:mapped.page,pages:localPages,globalPages:globalNums,front:f,back:k,tag:[sessionTag,...topicTags].join(' '),on:false,isOverlap,imgs:[]};
     if(imgGlobal.length)card._pendingSlideImgs=imgGlobal;
     o.push(card);
   };
