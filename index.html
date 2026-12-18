@@ -56,15 +56,12 @@
     <div class="rbar-heading">
       <b>3 <span>Pick cards</span></b><span id="cnt" class="mut"></span>
       <span class="selection-tools" aria-label="Selection controls">
-        <button id="all" class="icon-btn" aria-label="Select all cards" title="Select all cards">☑</button>
-        <button id="none" class="icon-btn" aria-label="Clear selection" title="Clear selection">□</button>
-        <button id="delete-selected" class="icon-btn danger-btn" aria-label="Delete selected cards" disabled title="Delete selected cards">⌫</button>
+        <button id="all" aria-label="Select all cards" title="Select all cards">☑ Select all</button>
+        <button id="none" aria-label="Clear selection" title="Clear selection">□ Clear</button>
+        <button id="delete-selected" class="danger-btn" disabled title="Delete selected cards">⌫ Delete</button>
       </span>
     </div>
     <div class="rbar-controls">
-      <label class="rbar-filter"><input type="checkbox" id="only"> only slides with cards</label>
-      <span class="rbar-divider" aria-hidden="true"></span>
-      <button id="acsync-btn" style="display:none" title="Re-check which cards are in the selected Anki deck">↻ Sync Anki</button>
       <button id="sendanki" class="p" style="display:none" title="Export selected cards directly to Anki via AnkiConnect">Send to Anki</button>
       <details id="download-menu" class="download-menu">
         <summary title="More download formats">⋯</summary>

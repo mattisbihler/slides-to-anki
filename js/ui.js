@@ -827,7 +827,7 @@ function refCardsEl(refCards,s,hasOwnCards){
 }
 
 function review(){
-  const s=sub(),bs=batches(s),box=$('#rev'),only=$('#only').checked,m={},refs={};
+  const s=sub(),bs=batches(s),box=$('#rev'),m={},refs={};
 
   // Keep the page from jumping: remember scroll + slide ratios and lock the container height while rebuilding
   const prevScrollY=window.scrollY;
@@ -850,8 +850,6 @@ function review(){
   });
   if(!s.files.length){
     box.innerHTML='<p class="mut">Upload a PDF above to start.</p>';
-  }else if(!s.cards.length&&only){
-    box.innerHTML='<p class="mut">Paste your chatbot’s JSON answer above (or uncheck "only slides with cards" to add manual cards & screenshots).</p>';
   }else{
     let offset=0;
     const multiFile=s.files.length>1;
@@ -859,7 +857,7 @@ function review(){
       const hd=document.createElement('h3');hd.textContent=f.name;box.append(hd);
       for(let p=1;p<=f.pages;p++){
         const g=offset+p;
-        const cs=m[f.id+':'+p]||[];if(only&&!cs.length){continue}
+        const cs=m[f.id+':'+p]||[];
         const refCards=(refs[g]||[]).filter(rc=>!cs.includes(rc));
         const r=document.createElement('section');r.className='row';r.dataset.f=f.id;r.dataset.p=p;
         const pnLabel=multiFile?`#${g} (p.${p})`:String(p);
@@ -1307,7 +1305,6 @@ export function initUIListeners(){
     toast(`Added session "${ses.name}" to ${sj.name}.`,'ok');
   };
   $('#addsub').onclick=()=>openNewSubModal('','');
-  $('#only').onchange=review;
   const setAll=v=>{sub().cards.forEach(c=>c.on=v);save();review()};
   $('#all').onclick=()=>setAll(true);
   $('#none').onclick=()=>setAll(false);

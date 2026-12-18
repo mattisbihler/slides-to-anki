@@ -127,7 +127,6 @@ export function renderAnkiUI(){
   $('#download-menu').open=!connected;
   $('#download-menu').classList.toggle('download-menu-open',!connected);
   $('#dltxt').style.display='';
-  $('#acsync-btn').style.display=connected?'':'none';
   if(connected){
     $('#sendanki').classList.add('p');
     $('#dlapkg').classList.remove('p');
@@ -301,7 +300,6 @@ export function initAnkiListeners({onUpdate:updateFn}){
     await connectAnki();
   };
   $('#ac-sync').onclick=async()=>{await syncDeck(currentDeck(),true);toast(`Synced "${currentDeck()}".`,'ok')};
-  $('#acsync-btn').onclick=async()=>{await syncDeck(currentDeck(),true);toast(`Synced "${currentDeck()}".`,'ok')};
   $('#ac-model').onchange=async e=>{
     S.anki.model=e.target.value;save();
     await ensureModelFields(S.anki.model);
