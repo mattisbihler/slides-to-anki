@@ -9,6 +9,10 @@
 </head>
 <body>
 <header>
+  <div class="brand" aria-label="Slides to Anki workspace">
+    <span class="brand-mark" aria-hidden="true">↗</span>
+    <span class="brand-copy"><strong>Slides to Anki</strong><small>STUDY WORKSPACE</small></span>
+  </div>
   <span id="tabs"></span>
   <button id="addsub">+ Subject</button>
   <details id="anki-menu" class="anki-menu">
@@ -46,6 +50,13 @@
 </header>
 <main>
   <datalist id="anki-deck-list"></datalist>
+  <section class="page-intro" aria-labelledby="page-title">
+    <div>
+      <p class="eyebrow">FROM LECTURE TO LONG-TERM MEMORY</p>
+      <h1 id="page-title">Build your study deck</h1>
+    </div>
+    <p>Bring in slides, shape your batches, and turn the key ideas into cards you can keep.</p>
+  </section>
   <div id="subject-settings"></div>
   <nav id="session-bar" class="session-bar" aria-label="Subject sessions">
     <span class="ses-bar-lbl mut">Sessions</span>
