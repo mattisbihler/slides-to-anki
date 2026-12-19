@@ -359,9 +359,7 @@ h3{margin:20px 0 6px;font-size:16px}
 }
 body{
   min-block-size:100dvb;
-  background:
-    radial-gradient(ellipse at 12% 0%,color-mix(in srgb,var(--ac) 8%,transparent),transparent 36rem),
-    var(--bg);
+  background:var(--bg);
   color:var(--fg);
 }
 header{
@@ -381,7 +379,7 @@ header{
   display:grid;place-items:center;
   inline-size:36px;block-size:36px;
   border-radius:12px;
-  color:#fff;background:linear-gradient(145deg,#5278f1,#264bc8);
+  color:#fff;background:var(--ac);
   font-size:23px;font-weight:700;line-height:1;
   box-shadow:0 5px 12px #345de233;
 }
@@ -409,7 +407,8 @@ main{max-inline-size:var(--page-width);padding:26px 24px 48px}
 .ses-bar-lbl{color:var(--mut)}
 #dupday{margin-inline-start:auto}
 #setup>details:not(.management-menu){padding:0;margin-block:0 14px;border-radius:15px;box-shadow:0 4px 18px #17233808}
-#setup>details:not(.management-menu)>summary{position:relative;display:flex;align-items:center;gap:10px;min-block-size:56px;padding:14px 18px;background:linear-gradient(90deg,color-mix(in srgb,var(--acb) 62%,var(--sf)),var(--sf) 55%);font-size:15px;letter-spacing:-.01em}
+#setup>details:not(.management-menu)>summary{position:relative;display:flex;align-items:center;gap:10px;min-block-size:56px;padding:14px 18px;background:var(--acb);border-radius:14px 14px 0 0;font-size:15px;letter-spacing:-.01em}
+#setup>details:not(.management-menu):not([open])>summary{border-radius:14px}
 #setup>details:not(.management-menu)>summary::marker{color:var(--ac)}
 #setup>details:not(.management-menu)>:not(summary){margin-inline:18px}
 #setup>details:not(.management-menu)>:last-child{margin-block-end:18px}
