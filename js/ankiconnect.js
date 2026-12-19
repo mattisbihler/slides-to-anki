@@ -144,7 +144,7 @@ export async function connectAnki({silent=false}={}){
   try{
     await acCall('version',{},4500);
     const [decks,models]=await Promise.all([acCall('deckNames'),acCall('modelNames')]);
-    AC.decks=(decks||[]).slice().sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+    AC.decks=(decks||[]).toSorted((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
     AC.models=(models||[]).slice();
     AC.fieldsByModel={};
     if(!AC.models.includes(S.anki.model)){
